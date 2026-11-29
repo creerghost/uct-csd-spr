@@ -1,0 +1,32 @@
+[project]
+name = "astatic-multipole-control"
+version = "0.1.0"
+description = "Discrete P, PD and PSD control of an astatic plant by multiple-pole placement"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "control>=0.10.2",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "sympy>=1.14.0",
+]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.5.0",
+    "flake8-docstrings>=1.7.0",
+    "flake8-pyproject>=1.2.4",
+    "mypy>=2.4.1",
+]
+
+[tool.mypy]
+exclude = ["^\\.venv/", "^build/"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["control", "control.*", "sympy", "sympy.*"]
+ignore_missing_imports = true
+
+[tool.flake8]
+exclude = [".git", ".venv", "__pycache__", "build"]
+docstring-convention = "pep257"
