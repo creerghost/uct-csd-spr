@@ -2,13 +2,14 @@
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Self
+from typing import Self, TypedDict
 
 import control
 import numpy as np
 import sympy as sp
 
-from .plant import AstaticPlant, z_inverse_tf
+from .component import Component
+from .plant import AstaticPlant, ComplexArray, FloatArray, z_inverse_tf
 
 z, alpha_sym = sp.symbols("z alpha")
 
@@ -26,13 +27,35 @@ class Structure(Enum):
         return self.value[0]
 
     @property
-    def den(self) -> np.ndarray:
+    def summation(self) -> bool:
+        """Return True if the structure has an integrating S term."""
+        return self.value[1]
+
+    @property
+    def den(self) -> FloatArray:
         """Return ``P(z^-1)``: ``1 - z^-1`` with a summation term, else 1."""
-        return np.array([1.0, -1.0] if self.value[1] else [1.0])
+        return np.array([1.0, -1.0] if self.summation else [1.0])
+
+
+class Gains(TypedDict):
+    """Positional PSD parameters; ``Ti = inf`` and ``Td = 0`` when absent."""
+
+    K: float
+    Ti: float
+    Td: float
+
+
+class ControllerSummary(TypedDict):
+    """Key results of ``MultipoleController``."""
+
+    alpha: float
+    q: FloatArray
+    gains: Gains
+    poles: ComplexArray
 
 
 @dataclass(frozen=True)
-class MultipoleController:
+class MultipoleController(Component):
     """Controller ``Q(z^-1) / P(z^-1)`` with multiple dominant pole ``alpha``.
 
     ``q`` holds the coefficients of ``Q`` in ascending powers of ``z^-1``.
@@ -41,7 +64,7 @@ class MultipoleController:
     plant: AstaticPlant
     structure: Structure
     alpha: float
-    q: np.ndarray
+    q: FloatArray
 
     @classmethod
     def design(cls, plant: AstaticPlant, structure: Structure) -> Self:
@@ -65,12 +88,12 @@ class MultipoleController:
         raise ValueError(f"no stable dominant pole for {structure.name}")
 
     @property
-    def gains(self) -> dict[str, float]:
+    def gains(self) -> Gains:
         """Return ``K``, ``Ti``, ``Td`` of ``K (1 + Ts/(Ti S) + Td S/Ts)``.
 
         ``S = 1 - z^-1``; ``Ti = inf`` and ``Td = 0`` mark absent terms.
         """
-        p, has_sum = self.structure.den, self.structure.value[1]
+        p, has_sum = self.structure.den, self.structure.summation
         terms = {"K": p, "I": np.array([1.0]), "D": np.convolve(p, [1, -1])}
         names = (["K", "I", "D"] if has_sum else ["K", "D"])[:len(self.q)]
         basis = np.zeros((len(self.q), len(names)))
@@ -78,17 +101,16 @@ class MultipoleController:
             basis[:len(terms[name]), i] = terms[name][:len(self.q)]
         r = dict(zip(names, np.linalg.solve(basis, self.q).tolist()))
         k, ts = r["K"], self.plant.sample_time
-        return {"K": k, "Ti": ts * k / r["I"] if "I" in r else float("inf"),
-                "Td": ts * r["D"] / k if "D" in r else 0.0}
+        return Gains(K=k, Ti=ts * k / r["I"] if "I" in r else float("inf"),
+                     Td=ts * r["D"] / k if "D" in r else 0.0)
 
-    def transfer(self) -> control.TransferFunction:
+    def tf(self) -> control.TransferFunction:
         """Return ``R(z)`` as a python-control transfer function."""
-        return z_inverse_tf(self.q, self.structure.den,
-                            self.plant.sample_time)
+        return z_inverse_tf(self.q, self.structure.den, self.plant.sample_time)
 
     def closed_loop(self) -> control.TransferFunction:
         """Return the reference-to-output transfer function."""
-        return control.feedback(self.transfer() * self.plant.discrete(), 1)
+        return control.feedback(self.tf() * self.plant.tf(), 1)
 
     @property
     def dominant(self) -> bool:
@@ -106,3 +128,8 @@ class MultipoleController:
             raise ValueError(f"{self.structure.name}: alpha not dominant")
         if np.max(np.abs(self.closed_loop().poles())) >= 1:
             raise ValueError(f"{self.structure.name}: closed loop unstable")
+
+    def summary(self) -> ControllerSummary:
+        """Return ``alpha``, ``q``, the gains and the closed-loop poles."""
+        return ControllerSummary(alpha=self.alpha, q=self.q, gains=self.gains,
+                                 poles=self.closed_loop().poles())

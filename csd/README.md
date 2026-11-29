@@ -14,13 +14,16 @@ Requires [uv](https://docs.astral.sh/uv/) (Python 3.14 is fetched automatically)
 make install            # uv sync (creates .venv from uv.lock)
 make run                # uv run python -m src (defaults T=1, n=2, Ts=0.25)
 make run ARGS="--order 3 --sample-time 0.5"
+make run ARGS="--horizon 80 --disturbance 0.1"
 make lint               # flake8 (PEP 257 docstrings) + mypy --strict
 make clean              # caches and build/
 make fclean             # clean + .venv
 ```
 
-Plant constants are CLI options (`--time-constant`, `--order`,
-`--sample-time`; see `uv run python -m src -h`). Output goes to `build/`.
+Plant constants (`--time-constant`, `--order`, `--sample-time`) and
+simulation settings (`--horizon`, `--disturbance`) are CLI options; see
+`uv run python -m src -h`. Tables and JSON go to `build/` (ignored by git),
+figures to `figures/` (committed, PDF for LaTeX and PNG for this README).
 $T_s/T$ is limited to $[0.01, 2]$: with faster sampling all poles crowd
 towards $z=1$ and the multiple pole cannot be resolved in double precision.
 $F^*(z)$ is evaluated with 50 digits before rounding, because its numerator
@@ -39,7 +42,7 @@ an absent $T_i$.
 |---|------|--------|
 | 1 | Project scaffold, derivation of $F^*(z)$ (`src/plant.py`) | done |
 | 2 | P, PD, PSD design by multiple dominant pole (`src/controller.py`) | done |
-| 3 | Closed-loop simulation, figures, stability/performance tables | pending |
+| 3 | Closed-loop simulation and figures (`src/simulation.py`, `src/output/`) | done |
 | 4 | LaTeX report (`report/`) | pending |
 
 ## Task 1 — Discrete plant $F^*(z)$
@@ -144,17 +147,75 @@ one linear solve for all structures (absent terms: $T_i=\infty$, $T_d=0$).
   that all closed-loop poles lie inside the unit circle; every closed
   loop has unit DC gain.
 
+## Task 3 — Closed-loop simulation
+
+**Scenario.** Unit reference step $w=1$ at $t=0$ and a load step $v$ added
+to the plant input at half the horizon (defaults: $v=0.05$ at 30 s,
+horizon 60 s). Signals are computed at the sampling instants with
+`control.forced_response` on four closed-loop paths:
+
+$$
+y = \frac{RF}{1+RF}\,w + \frac{F}{1+RF}\,v,\qquad
+u = \frac{R}{1+RF}\,w - \frac{RF}{1+RF}\,v .
+$$
+
+**Expected offset.** The plant integrates, so at steady state its input
+$u+v$ must vanish. Without the summation term $u=K(w-y)$, hence
+$y_\infty-w=v/K$; PSD integrates the error and removes it.
+`Simulation.verify()` checks that the final offset matches this theory
+within $10^{-3} + 2\,\%$ of the expected offset (and fails with a hint to
+use a longer `--horizon` otherwise). The time grid ends at the last sample
+not after the horizon, and the load starts at the first sample from its
+middle; step metrics are shown as `-` (JSON `null`) if the response does
+not reach 90 % before the load.
+
+**Results** ($T=1$, $n=2$, $T_s=0.25$; overshoot, rise and 2 % settling
+time from `control.step_info` on the reference part):
+
+| | OS [%] | $t_r$ [s] | $t_s$ [s] | IAE | $\max\lvert u\rvert$ | offset | theory $v/K$ |
+|---|---|---|---|---|---|---|---|
+| P   | 0.00  | 10.50 | 19.00 | 15.197 | 0.142 | 0.3515 | 0.3518 |
+| PD  | 0.00  | 5.75  | 10.50 | 8.638  | 1.337 | 0.1902 | 0.1902 |
+| PSD | 28.99 | 2.75  | 19.50 | 5.693  | 2.008 | 0.0002 | 0      |
+
+![Closed-loop responses](figures/response.png)
+
+- P is aperiodic but slow; PD is about twice as fast, still without
+  overshoot, at the price of a derivative kick $u(0)=q_0=1.34$.
+- PSD is the only one that rejects the load ($y\to w$), but it overshoots
+  by 29 %: the integral adds a closed-loop zero, and the multiple pole only
+  fixes the poles. Its initial kick is the largest, $q_0=2.01$.
+- The P offset (0.3515 vs 0.3518) has not fully decayed 30 s after the
+  load; the slowest loop needs the longest horizon.
+
+![Closed-loop poles](figures/poles.png)
+
+Each $\alpha$ is the rightmost closed-loop pole with multiplicity
+$m+1$ (2, 3, 4 coincident markers); the remaining poles lie closer to the
+origin (PD and PSD add poles at $z=0$ from their $z^{-1}$ terms).
+
+![Plant step response](figures/plant.png)
+
+The ZOH samples of $F^*(z)$ lie exactly on the continuous step response of
+$F(s)$, a visual check of Task 1.
+
 ### Files
 
 - `src/plant.py` — `AstaticPlant`: symbolic ZOH derivation (cached),
   numeric coefficients, characteristic polynomial `A P + B Q`,
   python-control objects, `verify()`.
 - `src/controller.py` — `Structure` (P/PD/PSD), `MultipoleController`.
-- `src/__main__.py` — entry point: runs every stage.
-- `src/arg_parser.py` — `ArgParser`: parses and validates the plant
-  constants when constructed.
-- `src/results.py` — `ResultWriter`: prints results and writes
-  `build/plant.json`, `build/controllers.json`.
+- `src/__main__.py` — entry point: builds every component, verifies them,
+  passes them to every writer.
+- `src/component.py` — `Component` ABC: `verify()` and a typed `summary()`
+  (`TypedDict` per class), shared
+  by the plant, controllers and simulations.
+- `src/simulation.py` — `Simulation`: responses, metrics, offset theory.
+- `src/arg_parser.py` — `ArgParser`: parses and validates plant and simulation
+  options when constructed.
+- `src/output/` — `Writer` ABC (one method per stage) with
+  `ResultWriter` (console tables, `build/*.json`) and `Plotter`
+  (`figures/*.pdf|png`).
 - `pyproject.toml`, `uv.lock` — dependencies, mypy and flake8 config
   (via `flake8-pyproject`).
 - `Makefile` — `install`, `run`, `lint`, `clean`, `fclean`.

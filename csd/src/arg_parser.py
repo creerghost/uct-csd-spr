@@ -1,26 +1,35 @@
-"""Command-line options: the plant constants ``T``, ``n`` and ``Ts``."""
+"""Command-line options: plant constants and simulation settings."""
 
 import argparse
 import math
 
 
 class ArgParser:
-    """Plant constants parsed from the command line on construction."""
+    """Plant and simulation settings parsed from the command line."""
 
     def __init__(self) -> None:
-        """Parse ``sys.argv`` into ``time_constant``, ``order``, ``Ts``."""
+        """Parse ``sys.argv``; invalid options exit with the usage line."""
         args = self._parse_args()
         self.time_constant: float = args.time_constant
         self.order: int = args.order
         self.sample_time: float = args.sample_time
+        self.horizon: float = args.horizon
+        self.disturbance: float = args.disturbance
 
     @staticmethod
-    def _positive(text: str) -> float:
-        """Parse ``text`` as a finite float greater than zero."""
+    def _finite(text: str) -> float:
+        """Parse ``text`` as a finite float."""
         value = float(text)
-        if not math.isfinite(value) or value <= 0:
-            raise argparse.ArgumentTypeError(
-                f"must be finite and > 0, got {text}")
+        if not math.isfinite(value):
+            raise argparse.ArgumentTypeError(f"must be finite, got {text}")
+        return value
+
+    @classmethod
+    def _positive(cls, text: str) -> float:
+        """Parse ``text`` as a finite float greater than zero."""
+        value = cls._finite(text)
+        if value <= 0:
+            raise argparse.ArgumentTypeError(f"must be > 0, got {text}")
         return value
 
     def _parse_args(self) -> argparse.Namespace:
@@ -36,6 +45,11 @@ class ArgParser:
         parser.add_argument("--sample-time", type=self._positive,
                             default=0.25,
                             help="sampling period Ts in s (default: 0.25)")
+        parser.add_argument("--horizon", type=self._positive, default=60.0,
+                            help="simulated time in s (default: 60)")
+        parser.add_argument("--disturbance", type=self._finite, default=0.05,
+                            help="plant-input load step at horizon / 2 "
+                            "(default: 0.05)")
         args = parser.parse_args()
         ratio = args.sample_time / args.time_constant
         if not 0.01 <= ratio <= 2:

@@ -6,20 +6,24 @@ from pathlib import Path
 from .arg_parser import ArgParser
 from .controller import MultipoleController, Structure
 from .plant import AstaticPlant
-from .results import ResultWriter
+from .output import Plotter, ResultWriter
+from .simulation import Simulation
 
 
 def run() -> None:
-    """Run every implemented stage for the constants on the command line."""
+    """Run every stage for the options given on the command line."""
     args = ArgParser()
-    writer = ResultWriter(Path("build"))
+    writers = [ResultWriter(Path("build")), Plotter(Path("figures"))]
     plant = AstaticPlant(args.time_constant, args.order, args.sample_time)
-    plant.verify()
-    writer.plant(plant)
     controllers = [MultipoleController.design(plant, s) for s in Structure]
-    for c in controllers:
-        c.verify()
-    writer.controllers(controllers)
+    simulations = [Simulation(c, args.horizon, args.disturbance)
+                   for c in controllers]
+    for component in [plant, *controllers, *simulations]:
+        component.verify()
+    for w in writers:
+        w.plant(plant)
+        w.controllers(controllers)
+        w.simulations(simulations)
 
 
 def main() -> None:
