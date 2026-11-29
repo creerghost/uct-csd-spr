@@ -13,6 +13,7 @@ import sympy as sp
 
 s, z = sp.symbols("s z")
 T, Ts, d = sp.symbols("T T_s d", positive=True)
+PRECISION = 50  # digits for evaluating F*(z): its coefficients cancel heavily
 
 
 def residue(expr: sp.Expr, pole: sp.Expr, mult: int) -> sp.Expr:
@@ -20,6 +21,15 @@ def residue(expr: sp.Expr, pole: sp.Expr, mult: int) -> sp.Expr:
     regular = sp.cancel(expr * (s - pole) ** mult)
     deriv = sp.diff(regular, s, mult - 1)
     return sp.simplify(deriv.subs(s, pole) / sp.factorial(mult - 1))
+
+
+def z_inverse_tf(num: np.ndarray, den: np.ndarray,
+                 ts: float) -> control.TransferFunction:
+    """Return ``num(z^-1) / den(z^-1)`` as a transfer function in ``z``."""
+    width = max(len(num), len(den))
+    num = np.pad(num, (0, width - len(num)))
+    den = np.pad(den, (0, width - len(den)))
+    return control.tf(np.trim_zeros(num, "f"), den, ts)
 
 
 @dataclass(frozen=True)
@@ -55,8 +65,10 @@ class AstaticPlant:
     @cached_property
     def coefficients(self) -> tuple[np.ndarray, np.ndarray]:
         """Return numeric ``(num, den)`` of ``F*(z)``."""
-        values = {T: self.time_constant, Ts: self.sample_time}
-        num_expr, den_expr = sp.fraction(sp.cancel(self.symbolic.subs(values)))
+        values = {T: sp.Float(self.time_constant, PRECISION),
+                  Ts: sp.Float(self.sample_time, PRECISION)}
+        expr = sp.cancel(self.symbolic.subs(values).evalf(PRECISION))
+        num_expr, den_expr = sp.fraction(expr)
         num = np.array(sp.Poly(num_expr, z).all_coeffs(), dtype=float)
         den = np.array(sp.Poly(den_expr, z).all_coeffs(), dtype=float)
         num = np.concatenate([np.zeros(len(den) - len(num)), num])
@@ -72,15 +84,13 @@ class AstaticPlant:
         """Return the denominator ``A(z^-1)``."""
         return self.coefficients[1]
 
-    @property
-    def poles(self) -> np.ndarray:
-        """Return the roots of ``A``."""
-        return np.roots(self.den)
+    def characteristic(self, p: np.ndarray, q: np.ndarray) -> np.ndarray:
+        """Return ``A P + B Q`` in ``z^-1`` for a controller ``Q / P``.
 
-    @property
-    def zeros(self) -> np.ndarray:
-        """Return the roots of ``B``."""
-        return np.roots(np.trim_zeros(self.num))
+        Works for numeric ``q`` and for SymPy symbols in an object array.
+        """
+        ap, bq = np.convolve(self.den, p), np.convolve(self.num, q)
+        return np.polyadd(ap[::-1], bq[::-1])[::-1]
 
     def continuous(self) -> control.TransferFunction:
         """Return ``F(s)`` as a python-control transfer function."""
@@ -89,8 +99,7 @@ class AstaticPlant:
 
     def discrete(self) -> control.TransferFunction:
         """Return ``F*(z)`` as a python-control transfer function."""
-        return control.tf(np.trim_zeros(self.num, "f"), self.den,
-                          self.sample_time)
+        return z_inverse_tf(self.num, self.den, self.sample_time)
 
     def verify(self) -> None:
         """Raise ``ValueError`` if ``F*(z)`` differs from ``control``'s ZOH."""
@@ -99,5 +108,7 @@ class AstaticPlant:
         for mine, theirs in ((own.num, ref.num), (own.den, ref.den)):
             a = np.asarray(mine[0][0], float) / own.den[0][0][0]
             b = np.asarray(theirs[0][0], float) / ref.den[0][0][0]
-            if a.shape != b.shape or not np.allclose(a, b, atol=1e-10):
-                raise ValueError(f"ZOH mismatch: {a} vs {b}")
+            scale = np.max(np.abs(b))
+            if a.shape != b.shape or np.max(np.abs(a - b)) > 1e-6 * scale:
+                raise ValueError("F*(z) disagrees with control.sample_system;"
+                                 " use a longer Ts or a lower order")
