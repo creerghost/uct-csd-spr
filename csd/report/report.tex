@@ -1,0 +1,269 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{graphicx}
+
+\graphicspath{{../figures/}}
+\newcolumntype{M}{>{$}r<{$}}
+\newcommand{\ZOH}{\mathcal{Z}}
+
+% Numbers computed by `make run' (src/output/tex.py).
+\input{../build/tex/plant}
+\input{../build/tex/controllers}
+\input{../build/tex/simulation}
+
+\title{Discrete P, PD and PSD Control of an Astatic Plant\\
+  by the Multiple Dominant Pole Method}
+\author{Control Systems Design, UCT Prague}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Assignment}
+
+\begin{quote}
+  \emph{Pro astatický systém $F(s)=\dfrac{1}{s\,(Ts+1)^n}$ a vhodně zvolenou
+  periodu vzorkování $T_s$ odvoďte diskrétní přenos $F^*(z)$ a navrhněte P,
+  PD, PSD regulátory, např.\ metodou multipole. $T=1$, $n=2$, $T_s=1/4$.}
+\end{quote}
+
+For the astatic plant $F(s)$ and a suitable sampling period $T_s$, derive the
+discrete transfer function $F^*(z)$ and design P, PD and PSD controllers,
+e.g.\ by the multiple pole method. The values used here are
+$T=\TimeConstant$~s, $n=\Order$ and $T_s=\SampleTime$~s. Every number in
+this report is computed by the accompanying Python program
+(Appendix~\ref{sec:reproduce}).
+
+\section{Discrete plant}
+
+\subsection{Choice of the sampling period}
+
+The plant is an integrator in series with an $n$-fold lag of time constant
+$T$. The assigned $T_s=T/4$ follows the usual rule
+$T_s\approx(0.1\text{--}0.25)\,T$: four samples per lag time constant capture
+the dynamics, while the sampled lag pole $d=e^{-T_s/T}$ stays far enough
+from the integrator pole $z=1$ for the design to be numerically well
+conditioned. The program accepts $T_s/T\in[0.01,2]$; with faster sampling
+all poles crowd towards $z=1$ and the multiple pole cannot be resolved in
+double precision.
+
+\subsection{Derivation of $F^*(z)$}
+
+A zero-order hold in front of the plant gives
+\begin{equation}
+  F^*(z) = (1-z^{-1})\,\ZOH\!\left\{\frac{F(s)}{s}\right\}
+  = \frac{z-1}{z}\sum_{p}\operatorname*{Res}_{s=p}
+    \frac{1}{s^2(Ts+1)^n}\,\frac{z}{z-e^{sT_s}},
+  \label{eq:zoh}
+\end{equation}
+where the sum runs over the double pole $s=0$ and the $n$-fold pole
+$s=-1/T$. A residue at a pole $p$ of multiplicity $k$ is
+\[
+  \operatorname*{Res}_{s=p} G(s)
+  = \frac{1}{(k-1)!}\lim_{s\to p}\frac{\mathrm{d}^{k-1}}{\mathrm{d}s^{k-1}}
+    \bigl[(s-p)^k G(s)\bigr],
+\]
+which the program evaluates symbolically, so~\eqref{eq:zoh} holds for any
+$n$. For $n=2$ and $d=e^{-T_s/T}$ the residues are
+\[
+  \operatorname*{Res}_{s=0}
+  = \frac{T_s z}{(z-1)^2} - \frac{2Tz}{z-1},\qquad
+  \operatorname*{Res}_{s=-1/T}
+  = \frac{2Tz}{z-d} + \frac{T_s\,d\,z}{(z-d)^2},
+\]
+and after multiplying by $(z-1)/z$ and collecting terms
+\begin{equation}
+  F^*(z)=\frac{b_1z^2+b_2z+b_3}{(z-1)(z-d)^2},\qquad
+  \begin{aligned}
+    b_1 &= T_s(1+d)-2T(1-d),\\
+    b_2 &= 2T(1-d^2)-4T_s d,\\
+    b_3 &= d\,b_1 .
+  \end{aligned}
+  \label{eq:plant}
+\end{equation}
+With $d=\LagPole$, in powers of $z^{-1}$,
+\begin{equation}
+  F^*(z)=\frac{B(z^{-1})}{A(z^{-1})}=\FzNumeric .
+  \label{eq:numeric}
+\end{equation}
+The poles are $z=\PlantPoles$: the integrator is preserved at $z=1$ and the
+lag maps to $z=d$. The zeros are $z=\PlantZeros$. The zero outside the unit
+circle is a sampling zero, typical for a plant of relative degree three; the
+plant is therefore non-minimum phase in discrete time and the controller
+must not cancel $B$. The coefficients are evaluated with 50 significant
+digits, because the numerator terms cancel heavily for short $T_s$, and are
+checked against \texttt{control.sample\_system}.
+Figure~\ref{fig:plant} confirms that the samples of $F^*(z)$ lie on the
+continuous step response of $F(s)$.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{plant}
+  \caption{Step response of $F(s)$ and of its ZOH model $F^*(z)$.}
+  \label{fig:plant}
+\end{figure}
+
+\section{Controller design}
+
+\subsection{Controller structures}
+
+The controllers are written in $z^{-1}$ with $S=1-z^{-1}$:
+\begin{equation}
+  R(z)=\frac{Q(z^{-1})}{P(z^{-1})},\qquad
+  \begin{aligned}
+    \text{P:}\ & Q=q_0, & P&=1,\\
+    \text{PD:}\ & Q=q_0+q_1z^{-1}, & P&=1,\\
+    \text{PSD:}\ & Q=q_0+q_1z^{-1}+q_2z^{-2}, & P&=1-z^{-1}.
+  \end{aligned}
+\end{equation}
+The coefficients relate to the positional form
+$R=K\bigl[1+T_s/(T_iS)+T_dS/T_s\bigr]$ by
+\begin{align*}
+  \text{P:}\ & q_0=K, \\
+  \text{PD:}\ & q_0=K\Bigl(1+\frac{T_d}{T_s}\Bigr),\quad
+    q_1=-K\frac{T_d}{T_s}, \\
+  \text{PSD:}\ & q_0=K\Bigl(1+\frac{T_s}{T_i}+\frac{T_d}{T_s}\Bigr),\quad
+    q_1=-K\Bigl(1+\frac{2T_d}{T_s}\Bigr),\quad q_2=K\frac{T_d}{T_s}.
+\end{align*}
+The plant integrates, so P and PD already follow a reference step without
+offset; the summation term of PSD is needed to reject a load disturbance.
+
+\subsection{Multiple dominant pole method}
+
+The closed loop has the characteristic polynomial
+\begin{equation}
+  D(z^{-1}) = A(z^{-1})P(z^{-1}) + B(z^{-1})Q(z^{-1}).
+\end{equation}
+A controller with $m$ free coefficients is tuned so that $D$, written in
+positive powers of $z$, has one real pole $\alpha$ of multiplicity $m+1$:
+\begin{equation}
+  D^{(j)}(\alpha)=0,\qquad j=0,1,\dots,m .
+  \label{eq:multipole}
+\end{equation}
+For the P controller, for example,
+$D(z)=(z-1)(z-d)^2+q_0(b_1z^2+b_2z+b_3)$ and~\eqref{eq:multipole} reads
+$D(\alpha)=D'(\alpha)=0$. The $m+1$ equations are linear in $q$, so the first
+$m$ give $q(\alpha)$ and the last becomes a polynomial in $\alpha$. Its real
+roots in $(0,1)$ are tried from the smallest (the fastest response) and the
+first \emph{dominant} one is kept, i.e.\ the remaining roots of
+$D(z)/(z-\alpha)^{m+1}$ satisfy $|p|<\alpha$. The design never cancels $B$,
+so the unstable sampling zero causes no problem.
+
+\subsection{Results}
+
+Table~\ref{tab:controllers} lists the designs and Figure~\ref{fig:poles} the
+closed-loop poles. Each $\alpha$ is the rightmost pole, repeated $m+1$ times;
+the PD and PSD terms in $z^{-1}$ add further poles near the origin.
+
+\begin{table}[ht]
+  \centering
+  \caption{Controllers by the multiple dominant pole method; $\max|p|$ is
+    the largest closed-loop pole magnitude.}
+  \label{tab:controllers}
+  \begin{tabular}{lMMMMMM}
+    \hline
+    & \alpha & K & T_i\ [\mathrm{s}] & T_d\ [\mathrm{s}] & \max|p|
+    & q_0,\ q_1,\ q_2 \\
+    \hline
+    \ControllerRows
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{poles}
+  \caption{Closed-loop poles in the $z$-plane, with a zoom on the dominant
+    multiple poles.}
+  \label{fig:poles}
+\end{figure}
+
+As a sanity check for the assigned values, the continuous P loop with
+$1/\bigl(s(s+1)^2\bigr)$ has the characteristic polynomial
+$s^3+2s^2+s+K$, whose double root $s=-1/3$ requires $K=4/27\approx0.148$.
+This maps to $z=e^{-T_s/3}\approx0.920$, close to the discrete
+$\alpha=\AlphaP$ with $K=\KP$; the small difference is the delay
+introduced by the hold.
+
+\section{Closed-loop simulation}
+
+The loop is driven by a unit reference step $w$ at $t=0$ and a load step
+$v=\Disturbance$ added to the plant input at $t=\LoadTime$~s. The signals at
+the sampling instants up to $t=\Horizon$~s follow from
+\[
+  y = \frac{RF}{1+RF}\,w + \frac{F}{1+RF}\,v,\qquad
+  u = \frac{R}{1+RF}\,w - \frac{RF}{1+RF}\,v .
+\]
+At steady state the plant input $u+v$ must vanish because the plant
+integrates. Without the summation term $u=K(w-y)$, hence the offset
+$y_\infty-w=v/K$; the PSD controller integrates the error and removes it.
+Table~\ref{tab:simulation} compares the simulation with this theory;
+overshoot, rise time and 2\,\% settling time are evaluated on the reference
+step before the load.
+
+\begin{table}[ht]
+  \centering
+  \caption{Response metrics: overshoot OS, rise time $t_r$, settling time
+    $t_s$, integral of absolute error, largest control action, final offset
+    $y-w$ and its theoretical value.}
+  \label{tab:simulation}
+  \begin{tabular}{lMMMMMMM}
+    \hline
+    & \mathrm{OS}\ [\%] & t_r\ [\mathrm{s}] & t_s\ [\mathrm{s}]
+    & \mathrm{IAE} & \max|u| & \text{offset} & \text{theory} \\
+    \hline
+    \SimulationRows
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{response}
+  \caption{Output $y$ and control action $u$ of the three loops.}
+  \label{fig:response}
+\end{figure}
+
+Figure~\ref{fig:response} shows the responses. The P loop is aperiodic but
+slow ($t_s=\SettleP$~s). The PD loop is about twice as fast and still does
+not overshoot, at the price of a derivative kick $u(0)=q_0=\UmaxPD$. Only the
+PSD loop rejects the load (offset $\OffsetPSD$ against $\OffsetP$ and
+$\OffsetPD$), and it is the fastest to rise ($t_r=\RisePSD$~s), but it
+overshoots by $\OvershootPSD\,\%$: the summation term adds a closed-loop
+zero, and the multiple pole method places only the poles. Its initial kick
+$\UmaxPSD$ is also the largest. The P offset has not fully settled at the
+end of the window ($\OffsetP$ against $v/K=\TheoryP$), since the slowest
+loop needs the longest horizon.
+
+\section{Conclusion}
+
+The ZOH model $F^*(z)$ was derived by residues for any order; for the
+assigned plant it keeps the integrator and has one zero outside the unit
+circle, so the controllers must not cancel the plant numerator. The multiple
+dominant pole method gives each controller in closed form from one
+polynomial equation in $\alpha$, with no cancellation. P and PD give
+aperiodic responses, PD about twice as fast; PSD is the fastest and the only
+one that removes the offset caused by a load disturbance, at the cost of
+overshoot and larger control action.
+
+\appendix
+\section{Reproducing the results}
+\label{sec:reproduce}
+
+The program is written in Python and managed with uv:
+\begin{verbatim}
+make install                     # create .venv from uv.lock
+make run                         # tables, build/*.json, figures/
+make run ARGS="--order 3 --sample-time 0.5"
+make report                      # make run, then report/report.pdf
+\end{verbatim}
+\texttt{src/plant.py} derives $F^*(z)$, \texttt{src/controller.py} designs the
+controllers, \texttt{src/simulation.py} simulates the loops, and
+\texttt{src/output/} writes the console tables, JSON files, figures and the
+\LaTeX{} macros used in this report. The discussion refers to the assigned
+values; the tables and figures follow any options given to \texttt{make run}.
+
+\end{document}

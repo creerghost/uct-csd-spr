@@ -15,8 +15,9 @@ make install            # uv sync (creates .venv from uv.lock)
 make run                # uv run python -m src (defaults T=1, n=2, Ts=0.25)
 make run ARGS="--order 3 --sample-time 0.5"
 make run ARGS="--horizon 80 --disturbance 0.1"
+make report             # make run, then report/report.pdf (pdflatex)
 make lint               # flake8 (PEP 257 docstrings) + mypy --strict
-make clean              # caches and build/
+make clean              # caches, build/ and LaTeX aux files
 make fclean             # clean + .venv
 ```
 
@@ -43,7 +44,7 @@ an absent $T_i$.
 | 1 | Project scaffold, derivation of $F^*(z)$ (`src/plant.py`) | done |
 | 2 | P, PD, PSD design by multiple dominant pole (`src/controller.py`) | done |
 | 3 | Closed-loop simulation and figures (`src/simulation.py`, `src/output/`) | done |
-| 4 | LaTeX report (`report/`) | pending |
+| 4 | LaTeX report (`report/`, `src/output/tex.py`) | done |
 
 ## Task 1 — Discrete plant $F^*(z)$
 
@@ -86,8 +87,8 @@ $$
   (sampling zero, typical for relative degree 3 with fast sampling). The
   controller design must therefore not cancel the plant numerator.
 
-The symbolic result is asserted to match `control.sample_system(..., "zoh")`
-to $10^{-10}$. Output is written to `build/plant.json` (consumed by the report).
+The symbolic result is checked against `control.sample_system(..., "zoh")`
+(relative tolerance $10^{-6}$). Output is written to `build/plant.json`.
 
 ## Task 2 — P, PD, PSD by the multiple dominant pole method
 
@@ -199,6 +200,24 @@ origin (PD and PSD add poles at $z=0$ from their $z^{-1}$ terms).
 The ZOH samples of $F^*(z)$ lie exactly on the continuous step response of
 $F(s)$, a visual check of Task 1.
 
+## Task 4 — LaTeX report
+
+[`report/report.pdf`](report/report.pdf) (committed) is built from
+`report/report.tex` by `make report`, which runs the program first and then
+`pdflatex` twice (for cross-references). The report covers the choice of
+$T_s$, the residue derivation of $F^*(z)$ (both residues for $n=2$ written
+out), the controller structures and their relation to $K$, $T_i$, $T_d$,
+the multiple dominant pole method, the simulation and a conclusion.
+
+No number is typed into the report by hand. `TexWriter`
+(`src/output/tex.py`) is a third `Writer`; it saves `build/tex/plant.tex`,
+`controllers.tex` and `simulation.tex` as `\newcommand` macros (e.g.
+`\AlphaPSD`, `\OffsetP`, `\ControllerRows`), which `report.tex` inputs
+next to the figures in `figures/*.pdf`. Running `make report ARGS=...`
+updates every table, figure and number for other options; the discussion
+text describes the assigned case. Only base LaTeX packages (amsmath,
+array, geometry, graphicx) are used, so a minimal TeX Live suffices.
+
 ### Files
 
 - `src/plant.py` — `AstaticPlant`: symbolic ZOH derivation (cached),
@@ -214,8 +233,9 @@ $F(s)$, a visual check of Task 1.
 - `src/arg_parser.py` — `ArgParser`: parses and validates plant and simulation
   options when constructed.
 - `src/output/` — `Writer` ABC (one method per stage) with
-  `ResultWriter` (console tables, `build/*.json`) and `Plotter`
-  (`figures/*.pdf|png`).
+  `ResultWriter` (console tables, `build/*.json`), `Plotter`
+  (`figures/*.pdf|png`) and `TexWriter` (`build/tex/*.tex` macros).
+- `report/report.tex`, `report/report.pdf` — the report.
 - `pyproject.toml`, `uv.lock` — dependencies, mypy and flake8 config
   (via `flake8-pyproject`).
-- `Makefile` — `install`, `run`, `lint`, `clean`, `fclean`.
+- `Makefile` — `install`, `run`, `report`, `lint`, `clean`, `fclean`.

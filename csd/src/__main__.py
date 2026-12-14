@@ -6,14 +6,15 @@ from pathlib import Path
 from .arg_parser import ArgParser
 from .controller import MultipoleController, Structure
 from .plant import AstaticPlant
-from .output import Plotter, ResultWriter
+from .output import Plotter, ResultWriter, TexWriter
 from .simulation import Simulation
 
 
 def run() -> None:
     """Run every stage for the options given on the command line."""
     args = ArgParser()
-    writers = [ResultWriter(Path("build")), Plotter(Path("figures"))]
+    writers = [ResultWriter(Path("build")), Plotter(Path("figures")),
+               TexWriter(Path("build/tex"))]
     plant = AstaticPlant(args.time_constant, args.order, args.sample_time)
     controllers = [MultipoleController.design(plant, s) for s in Structure]
     simulations = [Simulation(c, args.horizon, args.disturbance)
