@@ -1,0 +1,31 @@
+[project]
+name = "pca-knn-recognition"
+version = "0.1.0"
+description = "PCA dimension and k-NN neighbourhood chosen by cross-validation on the Wine data"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "scikit-learn>=1.10.0",
+]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.5.0",
+    "flake8-docstrings>=1.7.0",
+    "flake8-pyproject>=1.2.4",
+    "mypy>=2.4.1",
+]
+
+[tool.mypy]
+exclude = ["^\\.venv/", "^build/"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["sklearn", "sklearn.*"]
+ignore_missing_imports = true
+
+[tool.flake8]
+exclude = [".git", ".venv", "__pycache__", "build"]
+docstring-convention = "pep257"
