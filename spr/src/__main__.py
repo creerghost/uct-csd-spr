@@ -4,9 +4,12 @@ import sys
 from pathlib import Path
 
 from .arg_parser import ArgParser
+from .confusion import Confusion
 from .data import WineData
+from .grid import GridSearch
 from .output import ResultWriter
 from .pca import PrincipalComponents
+from .validation import CrossValidation
 
 
 def run() -> None:
@@ -15,11 +18,16 @@ def run() -> None:
     writers = [ResultWriter(Path("build"))]
     data = WineData.load()
     pca = PrincipalComponents(data, args.max_dim)
-    for component in [data, pca]:
+    cv = CrossValidation(args.folds, args.repeats, args.seed, args.metric)
+    grid = GridSearch(data, cv, args.max_dim, args.max_k)
+    confusion = Confusion(data, cv, grid.best)
+    for component in [data, pca, grid, confusion]:
         component.verify()
     for w in writers:
         w.data(data)
         w.pca(pca)
+        w.grid(grid)
+        w.confusion(confusion)
 
 
 def main() -> None:

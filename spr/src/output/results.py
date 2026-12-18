@@ -8,7 +8,9 @@ from typing import Any
 
 import numpy as np
 
+from ..confusion import Confusion
 from ..data import WineData
+from ..grid import GridSearch
 from ..pca import PrincipalComponents
 from .base import Writer
 
@@ -50,6 +52,43 @@ class ResultWriter(Writer):
                              for i in top)
             print(f"  {name} mainly: {text}")
         self._save("pca.json", info)
+
+    def grid(self, grid: GridSearch) -> None:
+        """Print mean scores per (D, k) and the chosen pairs; save JSON."""
+        info = grid.summary()
+        cv = grid.cv
+        self._title(f"Mean {cv.metric} [%], {cv.repeats} x stratified "
+                    f"{cv.folds}-fold CV (seed {cv.seed})")
+        print("  D \\ k" + "".join(f"{k:>6}" for k in grid.ks))
+        rows = [(str(d), row) for d, row in zip(grid.dims, info["mean"])]
+        rows.append(("no PCA", np.array([s.mean for s in grid.baselines])))
+        for label, row in rows:
+            print(f"  {label:<6}" + "".join(f"{100 * v:>6.1f}" for v in row))
+        print()
+        for label, score in [("best", grid.best), ("1-SE", grid.simplest),
+                             ("no PCA", grid.baseline)]:
+            dim = "-" if score.dim is None else score.dim
+            print(f"  {label:<7}D = {dim:<3}k = {score.k:<4}"
+                  f"{100 * score.mean:6.2f} ± {100 * score.se:.2f} %")
+        self._save("grid.json", info)
+
+    def confusion(self, confusion: Confusion) -> None:
+        """Print the confusion matrix and per-class rates; save JSON."""
+        info = confusion.summary()
+        classes = confusion.data.classes
+        score = confusion.score
+        self._title(f"Confusion matrix of D = {score.dim}, k = {score.k} "
+                    f"(all {confusion.cv.repeats} repeats)")
+        width = max(map(len, classes)) + 2
+        print(f"  {'true':<{width}}" + "".join(f"{c:>{width}}"
+                                               for c in classes)
+              + f"{'sens [%]':>10}{'spec [%]':>10}")
+        for i, name in enumerate(classes):
+            print(f"  {name:<{width}}"
+                  + "".join(f"{v:>{width}}" for v in info["matrix"][i])
+                  + f"{100 * info['sensitivity'][name]:>10.2f}"
+                  f"{100 * info['specificity'][name]:>10.2f}")
+        self._save("confusion.json", info)
 
     @staticmethod
     def _title(text: str) -> None:
