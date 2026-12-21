@@ -222,5 +222,6 @@ class Plotter(Writer):
     def _save(self, name: str, fig: Figure) -> None:
         """Save ``fig`` as ``name.pdf`` and ``name.png`` in ``out_dir``."""
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        for ext in ("pdf", "png"):
-            fig.savefig(self.out_dir / f"{name}.{ext}", dpi=200)
+        fig.savefig(self.out_dir / f"{name}.pdf",
+                    metadata={"CreationDate": None})  # same bytes each run
+        fig.savefig(self.out_dir / f"{name}.png", dpi=200)

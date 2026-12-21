@@ -7,7 +7,7 @@ from .arg_parser import ArgParser
 from .confusion import Confusion
 from .data import WineData
 from .grid import GridSearch
-from .output import Plotter, ResultWriter
+from .output import Plotter, ResultWriter, TexWriter
 from .pca import PrincipalComponents
 from .validation import CrossValidation
 
@@ -15,7 +15,8 @@ from .validation import CrossValidation
 def run() -> None:
     """Run every stage for the options given on the command line."""
     args = ArgParser()
-    writers = [ResultWriter(Path("build")), Plotter(Path("figures"))]
+    writers = [ResultWriter(Path("build")), Plotter(Path("figures")),
+               TexWriter(Path("build/tex"))]
     data = WineData.load()
     pca = PrincipalComponents(data, args.max_dim)
     cv = CrossValidation(args.folds, args.repeats, args.seed, args.metric)

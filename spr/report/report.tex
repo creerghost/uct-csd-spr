@@ -1,0 +1,304 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{graphicx}
+
+\graphicspath{{../figures/}}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+
+% Numbers computed by `make run' (src/output/tex.py).
+\input{../build/tex/data}
+\input{../build/tex/pca}
+\input{../build/tex/grid}
+\input{../build/tex/confusion}
+
+\title{PCA Dimension and $k$-NN Neighbourhood\\
+  Chosen by Cross-Validation on the Wine Data}
+\author{Statistical Pattern Recognition, UCT Prague}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Assignment}
+
+\begin{quote}
+  \emph{Na reálná data aplikujte PCA pro různé dimenze $D=2,\dots,7$
+  a následně k-NN pro různá $k$ s cílem zjistit, která kombinace $D,k$ vede
+  k nejlepším výsledkům při křížové validaci.}
+\end{quote}
+
+Apply PCA with dimensions $D=2,\dots,7$ to real data, then $k$-NN with
+various $k$, and find which combination $(D,k)$ gives the best
+cross-validation result. Every number in this report is computed by the
+accompanying Python program (Appendix~\ref{sec:reproduce}).
+
+\section{Data}
+
+The UCI Wine data set contains \Samples{} wines from \Classes{} cultivars
+grown in the same region of Italy. Each wine (a \emph{pattern}) is described
+by \Features{} results of a chemical analysis (its \emph{feature
+description}); the cultivar is its \emph{class}. Table~\ref{tab:classes}
+shows that the classes are slightly unbalanced, so the cross-validation
+below is stratified.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Number of wines in each class.}
+  \label{tab:classes}
+  \begin{tabular}{lr}
+    \hline
+    class & wines \\
+    \hline
+    \ClassRows
+    \hline
+  \end{tabular}
+\end{table}
+
+The features are measured in very different units
+(Figure~\ref{fig:scales}): the standard deviation of \MaxStdFeature{} is
+\MaxStd, that of \MinStdFeature{} only \MinStd, a ratio of about
+\StdRatio. PCA looks for directions of largest variance and $k$-NN measures
+Euclidean distances, so without rescaling both would be dominated by the
+features with the largest units. Every feature is therefore standardised,
+$z_j=(x_j-\bar x_j)/s_j$, to zero mean and unit variance.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{scales}
+  \caption{Standard deviation of each feature in its original units (log
+    axis).}
+  \label{fig:scales}
+\end{figure}
+
+\section{Principal component analysis}
+
+For standardised data the covariance matrix is the correlation matrix
+$\mathbf R$. Its eigenvectors are the principal directions and its
+eigenvalues $\lambda_1\ge\lambda_2\ge\dots$ the variances of the data along
+them. Projecting onto the first $D$ eigenvectors keeps the share
+\[
+  \frac{\sum_{i=1}^{D}\lambda_i}{\sum_{i=1}^{\Features}\lambda_i},
+  \qquad \sum_{i=1}^{\Features}\lambda_i=\operatorname{tr}\mathbf R=\Features,
+\]
+of the total variance (Table~\ref{tab:pca}, Figure~\ref{fig:scree}). Two
+components keep \CumTwo\,\%, $D=\MaxDim$ components keep \CumMax\,\%.
+\KaiserCount{} eigenvalues exceed 1, so the Kaiser rule would keep
+$D=\KaiserCount$; whether more dimensions help \emph{recognition} is what
+the cross-validation measures. The first component is dominated by
+\PcOneTop, the second by \PcTwoTop.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Eigenvalues of $\mathbf R$ and the explained variance.}
+  \label{tab:pca}
+  \begin{tabular}{rrrr}
+    \hline
+    $D$ & $\lambda_D$ & variance [\%] & cumulative [\%] \\
+    \hline
+    \PcaRows
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{scree}
+  \caption{Eigenvalues with the Kaiser line $\lambda=1$ (left) and the
+    cumulative share of variance, with the largest studied $D$ marked
+    (right).}
+  \label{fig:scree}
+\end{figure}
+
+Figure~\ref{fig:scatter} shows the wines in the plane of the first two
+components. The three classes already form three groups; class~1 lies
+below the other two and touches both of them.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{scatter}
+  \caption{Wines projected onto the first two principal components.}
+  \label{fig:scatter}
+\end{figure}
+
+The PCA in this section is fitted on all wines and only describes the data.
+For cross-validation it is refitted inside every training fold.
+
+\section{Cross-validation method}
+
+\paragraph{Classifier.} Each candidate is the pipeline
+\emph{standardisation $\to$ PCA($D$) $\to$ $k$-NN($k$)}: a new wine is
+standardised and projected with the parameters learnt on the training
+wines, and it is assigned the majority class of its $k$ nearest training
+wines in the Euclidean distance. Odd $k$ avoid most ties of the vote. The
+grid is $D=2,\dots,\MaxDim$ and $k=1,3,\dots,\MaxK$; the baseline is
+$k$-NN on all \Features{} standardised features without PCA. Together
+these are \Candidates{} candidate classifiers.
+
+\paragraph{Repeated stratified $K$-fold.} The wines are split into $K=\Folds$
+folds that keep the class proportions. Each fold in turn is the test set,
+and the scaler, PCA and $k$-NN are fitted on the remaining $K-1$ folds
+only, so the test wines never influence the transformation. The split is
+repeated \Repeats{} times with different shuffles (seed \Seed), giving
+\Splits{} test scores per candidate. All candidates use the same splits, so
+their differences are not caused by different splits. The score is the
+\Metric{} on the test fold.
+
+\paragraph{Standard error.} With the test scores $a_{rf}$ of repeat $r$ and
+fold $f$, the estimate is their mean $\bar a$, and its standard error is
+\[
+  \mathrm{SE}=\frac{s}{\sqrt K},\qquad
+  s^2=\frac{1}{RK-1}\sum_{r=1}^{R}\sum_{f=1}^{K}(a_{rf}-\bar a)^2 .
+\]
+The divisor is $\sqrt K$, not $\sqrt{RK}$: the repeats reuse the same wines,
+so they are not independent, and adding repeats must not make the SE shrink
+towards zero.
+
+\paragraph{Choice of $(D,k)$.} The \emph{best} pair has the highest mean
+score (ties go to the smaller $D$, then the larger $k$). The
+\emph{one-standard-error rule} prefers a simpler model that is not clearly
+worse: among the pairs whose mean is at least the best mean minus its SE,
+it takes the smallest $D$ and then the largest $k$ (a larger neighbourhood
+gives a smoother decision boundary).
+
+\section{Results}
+
+Table~\ref{tab:grid} and Figure~\ref{fig:heatmap} give the mean \Metric{}
+of every candidate, Figure~\ref{fig:scorek} shows it against $k$, and
+Table~\ref{tab:choice} lists the chosen pairs.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Mean \Metric{} [\%] over all test folds; the best pair in bold.}
+  \label{tab:grid}
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{l*{\KCount}{r}}
+    \hline
+    \GridHeader \\
+    \hline
+    \GridRows
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{heatmap}
+  \caption{Mean \Metric{} per $(D,k)$; the best pair is outlined solid, the
+    one-standard-error pair dashed.}
+  \label{fig:heatmap}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{score_k}
+  \caption{Mean \Metric{} against $k$, one line per $D$, $k$-NN without PCA
+    dashed; the dotted line is the best mean minus its SE.}
+  \label{fig:scorek}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Chosen pairs: mean \Metric{} $\pm$ SE.}
+  \label{tab:choice}
+  \begin{tabular}{lrrr}
+    \hline
+    choice & $D$ & $k$ & \Metric{} [\%] \\
+    \hline
+    best & \BestDim & \BestK & $\BestMean\pm\BestSe$ \\
+    one standard error & \SimplestDim & \SimplestK
+      & $\SimplestMean\pm\SimplestSe$ \\
+    no PCA & -- & \BaselineK & $\BaselineMean\pm\BaselineSe$ \\
+    \hline
+  \end{tabular}
+\end{table}
+
+The best pair is $D=\BestDim$, $k=\BestK$ with $\BestMean\pm\BestSe\,\%$.
+The one-standard-error threshold is $\Floor\,\%$, and the smallest
+dimension with a pair above it is $D=\SimplestDim$; its largest such
+neighbourhood is $k=\SimplestK$ ($\SimplestMean\,\%$).
+
+For the default options, $k=1$ is the worst or nearly the worst choice for
+every $D$: a single neighbour follows the noise of individual wines, and
+the score rises with $k$ until about $k=15$. The scores of $D=2$ to $5$
+stay below the threshold for every $k$, while $D=6$ and $7$ exceed it for
+larger neighbourhoods, so the last components still carry information
+useful for recognition even though each explains only a few per cent of
+the variance. The best $k$-NN without PCA, $\BaselineMean\,\%$ at
+$k=\BaselineK$, is within one SE of the best pair: on these data PCA does
+not improve recognition much, but it makes the classifier cheaper and the
+data plottable.
+
+\section{Best classifier}
+
+Figure~\ref{fig:confusion} shows the confusion matrix of the best pair
+($D=\ConfusionDim$, $k=\ConfusionK$), summed over all \Repeats{} repeats:
+each wine is tested once per repeat, \ConfusionTotal{} predictions in all,
+of which \ConfusionErrors{} are wrong. The \emph{sensitivity} of a class is
+the share of its wines recognised as that class, the \emph{specificity} the
+share of the other wines not assigned to it (Table~\ref{tab:rates}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.55\linewidth]{confusion}
+  \caption{Confusion matrix of the best pair as counts and shares of the
+    true class.}
+  \label{fig:confusion}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Per-class rates of the best pair.}
+  \label{tab:rates}
+  \begin{tabular}{lrr}
+    \hline
+    class & sensitivity [\%] & specificity [\%] \\
+    \hline
+    \ConfusionRows
+    \hline
+  \end{tabular}
+\end{table}
+
+For the default options every error is a class~1 wine taken for class~0 or
+class~2, as the scatter plot suggests: class~1 is the only cultivar that
+borders both others.
+
+\section{Conclusion}
+
+Standardisation is necessary on the Wine data because its features differ
+in scale by three orders of magnitude. PCA followed by $k$-NN, with both
+transformations refitted inside each fold of a repeated stratified
+cross-validation, gives the best mean \Metric{} of $\BestMean\pm\BestSe\,\%$
+for $D=\BestDim$ and $k=\BestK$. The one-standard-error rule selects the
+simpler $D=\SimplestDim$, $k=\SimplestK$. Very small neighbourhoods are
+clearly worse. Although the Kaiser rule would keep only $D=\KaiserCount$,
+recognition needs more components to come within one SE of the best pair,
+and $k$-NN on all standardised features performs about as well as the
+best PCA pair.
+
+\appendix
+\section{Reproducing the results}
+\label{sec:reproduce}
+
+The program is written in Python and managed with uv:
+\begin{verbatim}
+make install                     # create .venv from uv.lock
+make run                         # tables, build/*.json, figures/
+make run ARGS="--max-dim 13 --metric balanced_accuracy"
+make report                      # make run, then report/report.pdf
+\end{verbatim}
+\texttt{src/data.py} loads the data, \texttt{src/pca.py} describes it by
+PCA, \texttt{src/grid.py} cross-validates every $(D,k)$,
+\texttt{src/confusion.py} evaluates the best pair, and
+\texttt{src/output/} writes the console tables, JSON files, figures and the
+\LaTeX{} macros used in this report. The discussion refers to the default
+options; the tables and figures follow any options given to
+\texttt{make run}.
+
+\end{document}
