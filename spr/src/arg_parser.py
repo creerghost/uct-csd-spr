@@ -2,7 +2,7 @@
 
 import argparse
 
-from .validation import METRICS
+from .validation import METRIC_LABELS
 
 
 class ArgParser:
@@ -60,7 +60,8 @@ class ArgParser:
                             "(default: 10)")
         parser.add_argument("--seed", type=self._natural, default=0,
                             help="seed of the fold shuffling (default: 0)")
-        parser.add_argument("--metric", choices=METRICS, default="accuracy",
+        parser.add_argument("--metric", choices=list(METRIC_LABELS),
+                            default="accuracy",
                             help="score to maximise (default: accuracy)")
         args = parser.parse_args()
         if args.folds < 2:

@@ -15,7 +15,6 @@ DASH = r"\text{--}"  # no PCA dimension, inside math mode
 METRIC_NAMES = {"accuracy": "accuracy",
                 "balanced_accuracy": "balanced accuracy",
                 "f1_macro": r"macro $F_1$"}
-TOP_LOADINGS = 3  # features named per principal component
 
 
 @dataclass(frozen=True)
@@ -46,17 +45,14 @@ class TexWriter(Writer):
                 f"{100 * info['explained'][d]:.2f} & "
                 f"{100 * info['cumulative'][d]:.2f}"
                 for d in range(pca.max_dim)]
-        tops = {}
-        for name, weights in info["loadings"].items():
-            top = np.argsort(-np.abs(weights))[:TOP_LOADINGS]
-            tops[name] = ", ".join(self._escape(pca.data.features[i])
-                                   for i in top)
+        tops = [", ".join(self._escape(pca.data.features[i])
+                          for i in pca.top_loadings(c)) for c in range(2)]
         self._save("pca", {
             "MaxDim": str(pca.max_dim), "PcaRows": self._rows(rows),
             "KaiserCount": str(int(np.sum(pca.eigenvalues > 1))),
             "CumTwo": f"{100 * pca.cumulative[1]:.2f}",
             "CumMax": f"{100 * pca.cumulative[pca.max_dim - 1]:.2f}",
-            "PcOneTop": tops["PC1"], "PcTwoTop": tops["PC2"]})
+            "PcOneTop": tops[0], "PcTwoTop": tops[1]})
 
     def grid(self, grid: GridSearch) -> None:
         """Save the CV settings, the score table and the chosen pairs."""

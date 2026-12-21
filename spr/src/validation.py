@@ -14,7 +14,9 @@ from sklearn.preprocessing import StandardScaler
 
 from .data import FloatArray
 
-METRICS = ("accuracy", "balanced_accuracy", "f1_macro")
+METRIC_LABELS = {"accuracy": "accuracy",  # scikit-learn name -> plain text
+                 "balanced_accuracy": "balanced accuracy",
+                 "f1_macro": "macro F1"}
 
 
 def model(dim: int | None, k: int) -> Pipeline:

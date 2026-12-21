@@ -13,6 +13,7 @@ from .component import Component
 from .data import FloatArray, WineData
 
 TOLERANCE = 1e-9  # agreement of the variance ratios with the eigenvalues
+TOP_LOADINGS = 3  # features named per principal component
 
 
 class PcaSummary(TypedDict):
@@ -65,6 +66,11 @@ class PrincipalComponents(Component):
         """Return every sample projected onto the first ``dim`` components."""
         return np.asarray(self.model.transform(self.data.x)[:, :dim],
                           np.float64)
+
+    def top_loadings(self, component: int) -> list[int]:
+        """Return the features weighing most in ``component`` (0 = PC1)."""
+        weights = np.abs(self.pca.components_[component])
+        return [int(i) for i in np.argsort(-weights)[:TOP_LOADINGS]]
 
     def verify(self) -> None:
         """Raise ``ValueError`` unless PCA matches the correlation matrix.

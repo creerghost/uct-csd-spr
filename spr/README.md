@@ -148,8 +148,9 @@ towards zero just by adding repeats.
   keeps $D=6$: no pair with $D\le 5$ comes within one SE.
 - **Baseline** — the best k-NN without PCA is within one SE of the best
   pair, so on Wine PCA mainly makes the classifier cheaper and
-  plottable; it does not change recognition much. $k=1$ is the worst
-  choice for every $D$: single neighbours are too sensitive to noise.
+  plottable; it does not change recognition much. $k=1$ is the worst or
+  nearly the worst choice for every $D$: single neighbours are too
+  sensitive to noise.
 
 ![Mean accuracy against k, one line per D, and the 1-SE floor](figures/score_k.png)
 

@@ -6,6 +6,7 @@
 \usepackage{graphicx}
 
 \graphicspath{{../figures/}}
+\setlength{\belowcaptionskip}{4pt}
 \renewcommand{\topfraction}{0.9}
 \renewcommand{\bottomfraction}{0.8}
 \renewcommand{\textfraction}{0.1}
@@ -191,7 +192,7 @@ Table~\ref{tab:choice} lists the chosen pairs.
   \centering
   \includegraphics[width=\linewidth]{heatmap}
   \caption{Mean \Metric{} per $(D,k)$; the best pair is outlined solid, the
-    one-standard-error pair dashed.}
+    one-standard-error pair dashed when it differs from the best.}
   \label{fig:heatmap}
 \end{figure}
 
@@ -214,7 +215,7 @@ Table~\ref{tab:choice} lists the chosen pairs.
     best & \BestDim & \BestK & $\BestMean\pm\BestSe$ \\
     one standard error & \SimplestDim & \SimplestK
       & $\SimplestMean\pm\SimplestSe$ \\
-    no PCA & -- & \BaselineK & $\BaselineMean\pm\BaselineSe$ \\
+    no PCA & $\BaselineDim$ & \BaselineK & $\BaselineMean\pm\BaselineSe$ \\
     \hline
   \end{tabular}
 \end{table}
@@ -275,9 +276,10 @@ Standardisation is necessary on the Wine data because its features differ
 in scale by three orders of magnitude. PCA followed by $k$-NN, with both
 transformations refitted inside each fold of a repeated stratified
 cross-validation, gives the best mean \Metric{} of $\BestMean\pm\BestSe\,\%$
-for $D=\BestDim$ and $k=\BestK$. The one-standard-error rule selects the
-simpler $D=\SimplestDim$, $k=\SimplestK$. Very small neighbourhoods are
-clearly worse. Although the Kaiser rule would keep only $D=\KaiserCount$,
+for $D=\BestDim$ and $k=\BestK$, and the one-standard-error rule selects
+$D=\SimplestDim$, $k=\SimplestK$. For the default options the latter is
+the simpler model, very small neighbourhoods are clearly worse, and
+although the Kaiser rule would keep only $D=\KaiserCount$,
 recognition needs more components to come within one SE of the best pair,
 and $k$-NN on all standardised features performs about as well as the
 best PCA pair.

@@ -12,9 +12,8 @@ from ..confusion import Confusion
 from ..data import WineData
 from ..grid import GridSearch
 from ..pca import PrincipalComponents
+from ..validation import METRIC_LABELS
 from .base import Writer
-
-TOP_LOADINGS = 3  # features listed per principal component
 
 
 @dataclass(frozen=True)
@@ -47,9 +46,8 @@ class ResultWriter(Writer):
                   f"{100 * info['cumulative'][d]:>16.2f}")
         print()
         for name, weights in info["loadings"].items():
-            top = np.argsort(-np.abs(weights))[:TOP_LOADINGS]
             text = ", ".join(f"{pca.data.features[i]} {weights[i]:+.3f}"
-                             for i in top)
+                             for i in pca.top_loadings(int(name[2:]) - 1))
             print(f"  {name} mainly: {text}")
         self._save("pca.json", info)
 
@@ -57,8 +55,8 @@ class ResultWriter(Writer):
         """Print mean scores per (D, k) and the chosen pairs; save JSON."""
         info = grid.summary()
         cv = grid.cv
-        self._title(f"Mean {cv.metric} [%], {cv.repeats} x stratified "
-                    f"{cv.folds}-fold CV (seed {cv.seed})")
+        self._title(f"Mean {METRIC_LABELS[cv.metric]} [%], {cv.repeats} x "
+                    f"stratified {cv.folds}-fold CV (seed {cv.seed})")
         print("  D \\ k" + "".join(f"{k:>6}" for k in grid.ks))
         rows = [(str(d), row) for d, row in zip(grid.dims, info["mean"])]
         rows.append(("no PCA", np.array([s.mean for s in grid.baselines])))

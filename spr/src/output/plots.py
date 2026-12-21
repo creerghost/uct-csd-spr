@@ -15,7 +15,7 @@ from ..confusion import Confusion
 from ..data import FloatArray, WineData
 from ..grid import GridSearch
 from ..pca import PrincipalComponents
-from ..validation import Score
+from ..validation import METRIC_LABELS, Score
 from .base import Writer
 
 CLASS_COLORS = ["#257de0", "#f47230", "#00b894"]  # all-pairs CVD-safe
@@ -108,10 +108,12 @@ class Plotter(Writer):
             ax_cum.axvline(pca.max_dim, color=MUTED, linestyle=":",
                            linewidth=1.0)
             kept_share = cum[pca.max_dim - 1]
+            right = pca.max_dim > len(n) / 2  # keep the label in the frame
             ax_cum.annotate(f"D = {pca.max_dim}: {kept_share:.1f} %",
-                            (pca.max_dim, kept_share), xytext=(6, -10),
-                            textcoords="offset points", ha="left",
-                            va="top", color=MUTED)
+                            (pca.max_dim, 2), xytext=(-4 if right else 4, 0),
+                            textcoords="offset points",
+                            ha="right" if right else "left", va="bottom",
+                            color=MUTED)
             ax_cum.set(xlabel="number of components D",
                        ylabel="cumulative variance [%]", xticks=n,
                        ylim=(0, 102))
@@ -151,7 +153,7 @@ class Plotter(Writer):
             ax.set_yticks(np.arange(len(grid.dims)), map(str, grid.dims))
             ax.set(xlabel="neighbours k", ylabel="PCA dimension D")
             ax.grid(False)
-            same = grid.best == grid.simplest
+            same = grid.best is grid.simplest
             marks = [(grid.best, "-", "best = 1-SE" if same else "best")]
             if not same:
                 marks.append((grid.simplest, "--", "1-SE"))
@@ -163,7 +165,8 @@ class Plotter(Writer):
                                        label=label))
             ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0),
                       ncols=2)
-            fig.colorbar(image, ax=ax, label=f"mean {grid.cv.metric} [%]",
+            metric = METRIC_LABELS[grid.cv.metric]
+            fig.colorbar(image, ax=ax, label=f"mean {metric} [%]",
                          pad=0.01)
             self._save("heatmap", fig)
 
@@ -188,7 +191,8 @@ class Plotter(Writer):
                         xytext=(0, 3), textcoords="offset points",
                         va="bottom", color=MUTED)
             ax.set(xlabel="neighbours k",
-                   ylabel=f"mean {grid.cv.metric} [%]", xticks=grid.ks,
+                   ylabel=f"mean {METRIC_LABELS[grid.cv.metric]} [%]",
+                   xticks=grid.ks,
                    xlim=(grid.ks[0] - 0.5, grid.ks[-1] + 0.5))
             ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0),
                       ncols=4)
