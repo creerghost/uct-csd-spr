@@ -1,11 +1,21 @@
 \documentclass[11pt,a4paper]{article}
 
+\usepackage[T1]{fontenc}
 \usepackage[margin=25mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{array}
 \usepackage{graphicx}
+\usepackage{lmodern}
+
+% Czech without babel: fixed names, no (English) hyphenation.
+\renewcommand{\figurename}{Obrázek}
+\renewcommand{\tablename}{Tabulka}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=3em
 
 \graphicspath{{../figures/}}
+\setlength{\belowcaptionskip}{4pt}
 \newcolumntype{M}{>{$}r<{$}}
 \newcommand{\ZOH}{\mathcal{Z}}
 
@@ -14,67 +24,65 @@
 \input{../build/tex/controllers}
 \input{../build/tex/simulation}
 
-\title{Discrete P, PD and PSD Control of an Astatic Plant\\
-  by the Multiple Dominant Pole Method}
-\author{Control Systems Design, UCT Prague}
-\date{\today}
+\title{Diskrétní P, PD a~PSD regulace astatické soustavy\\
+  metodou násobného dominantního pólu}
+\author{Vladimir Nikolaev\\[2pt]
+  \normalsize Návrh řídicích systémů, VŠCHT Praha}
+\date{22.~prosince 2026}
 
 \begin{document}
 \maketitle
 
-\section{Assignment}
+\section{Zadání}
 
 \begin{quote}
-  \emph{Pro astatický systém $F(s)=\dfrac{1}{s\,(Ts+1)^n}$ a vhodně zvolenou
-  periodu vzorkování $T_s$ odvoďte diskrétní přenos $F^*(z)$ a navrhněte P,
+  \emph{Pro astatický systém $F(s)=\dfrac{1}{s\,(Ts+1)^n}$ a~vhodně zvolenou
+  periodu vzorkování $T_s$ odvoďte diskrétní přenos $F^*(z)$ a~navrhněte P,
   PD, PSD regulátory, např.\ metodou multipole. $T=1$, $n=2$, $T_s=1/4$.}
 \end{quote}
 
-For the astatic plant $F(s)$ and a suitable sampling period $T_s$, derive the
-discrete transfer function $F^*(z)$ and design P, PD and PSD controllers,
-e.g.\ by the multiple pole method. The values used here are
-$T=\TimeConstant$~s, $n=\Order$ and $T_s=\SampleTime$~s. Every number in
-this report is computed by the accompanying Python program
-(Appendix~\ref{sec:reproduce}).
+Použité hodnoty jsou $T=\TimeConstant$~s, $n=\Order$ a~$T_s=\SampleTime$~s.
+Výsledky v~textu, tabulkách i~obrázcích generuje přiložený program
+v~Pythonu (příloha~\ref{sec:reproduce}).
 
-\section{Discrete plant}
+\section{Diskrétní model soustavy}
 
-\subsection{Choice of the sampling period}
+\subsection{Volba periody vzorkování}
 
-The plant is an integrator in series with an $n$-fold lag of time constant
-$T$. The assigned $T_s=T/4$ follows the usual rule
-$T_s\approx(0.1\text{--}0.25)\,T$: four samples per lag time constant capture
-the dynamics, while the sampled lag pole $d=e^{-T_s/T}$ stays far enough
-from the integrator pole $z=1$ for the design to be numerically well
-conditioned. The program accepts $T_s/T\in[0.01,2]$; with faster sampling
-all poles crowd towards $z=1$ and the multiple pole cannot be resolved in
-double precision.
+Soustava je integrátor v~sérii s~$n$-násobným setrvačným členem s~časovou
+konstantou $T$. Zadaná perioda $T_s=T/4$ odpovídá obvyklému pravidlu
+$T_s\approx(0{,}1\text{--}0{,}25)\,T$: čtyři vzorky na časovou konstantu
+zachytí dynamiku soustavy a~pól $d=e^{-T_s/T}$ přitom zůstává dostatečně
+daleko od pólu integrátoru $z=1$, takže je návrh numericky dobře podmíněný.
+Program připouští $T_s/T\in[0{,}01;\,2]$; při rychlejším vzorkování se
+všechny póly hromadí u~$z=1$ a~násobný pól nelze ve dvojnásobné přesnosti
+rozlišit.
 
-\subsection{Derivation of $F^*(z)$}
+\subsection{Odvození $F^*(z)$}
 
-A zero-order hold in front of the plant gives
+S~tvarovačem nultého řádu před soustavou platí
 \begin{equation}
   F^*(z) = (1-z^{-1})\,\ZOH\!\left\{\frac{F(s)}{s}\right\}
   = \frac{z-1}{z}\sum_{p}\operatorname*{Res}_{s=p}
     \frac{1}{s^2(Ts+1)^n}\,\frac{z}{z-e^{sT_s}},
   \label{eq:zoh}
 \end{equation}
-where the sum runs over the double pole $s=0$ and the $n$-fold pole
-$s=-1/T$. A residue at a pole $p$ of multiplicity $k$ is
+kde se sčítá přes dvojnásobný pól $s=0$ a~$n$-násobný pól $s=-1/T$.
+Reziduum v~pólu $p$ násobnosti $k$ je
 \[
   \operatorname*{Res}_{s=p} G(s)
   = \frac{1}{(k-1)!}\lim_{s\to p}\frac{\mathrm{d}^{k-1}}{\mathrm{d}s^{k-1}}
-    \bigl[(s-p)^k G(s)\bigr],
+    \bigl[(s-p)^k G(s)\bigr].
 \]
-which the program evaluates symbolically, so~\eqref{eq:zoh} holds for any
-$n$. For $n=2$ and $d=e^{-T_s/T}$ the residues are
+Program je vyčísluje symbolicky, takže lze vztah~\eqref{eq:zoh} použít pro
+libovolné $n$. Pro $n=2$ a~$d=e^{-T_s/T}$ jsou rezidua
 \[
   \operatorname*{Res}_{s=0}
   = \frac{T_s z}{(z-1)^2} - \frac{2Tz}{z-1},\qquad
   \operatorname*{Res}_{s=-1/T}
-  = \frac{2Tz}{z-d} + \frac{T_s\,d\,z}{(z-d)^2},
+  = \frac{2Tz}{z-d} + \frac{T_s\,d\,z}{(z-d)^2}
 \]
-and after multiplying by $(z-1)/z$ and collecting terms
+a~po vynásobení $(z-1)/z$ a~úpravě vychází
 \begin{equation}
   F^*(z)=\frac{b_1z^2+b_2z+b_3}{(z-1)(z-d)^2},\qquad
   \begin{aligned}
@@ -84,33 +92,33 @@ and after multiplying by $(z-1)/z$ and collecting terms
   \end{aligned}
   \label{eq:plant}
 \end{equation}
-With $d=\LagPole$, in powers of $z^{-1}$,
+Pro $d=\LagPole$ je v~mocninách $z^{-1}$
 \begin{equation}
   F^*(z)=\frac{B(z^{-1})}{A(z^{-1})}=\FzNumeric .
   \label{eq:numeric}
 \end{equation}
-The poles are $z=\PlantPoles$: the integrator is preserved at $z=1$ and the
-lag maps to $z=d$. The zeros are $z=\PlantZeros$. The zero outside the unit
-circle is a sampling zero, typical for a plant of relative degree three; the
-plant is therefore non-minimum phase in discrete time and the controller
-must not cancel $B$. The coefficients are evaluated with 50 significant
-digits, because the numerator terms cancel heavily for short $T_s$, and are
-checked against \texttt{control.sample\_system}.
-Figure~\ref{fig:plant} confirms that the samples of $F^*(z)$ lie on the
-continuous step response of $F(s)$.
+Póly jsou $z=\PlantPoles$: integrátor zůstává v~$z=1$ a~setrvačný člen
+přechází na $z=d$. Nuly jsou $z=\PlantZeros$. Nula vně jednotkové kružnice
+vznikla vzorkováním, což je typické pro soustavu s~relativním řádem tři.
+Diskrétní model je proto neminimálně fázový a~regulátor nesmí krátit
+polynom $B$. Koeficienty se počítají na 50 platných číslic, protože se členy
+čitatele při krátké $T_s$ téměř odečtou, a~jsou ověřeny funkcí
+\texttt{control.sample\_system}. Obrázek~\ref{fig:plant} potvrzuje, že
+vzorky $F^*(z)$ leží na spojité přechodové charakteristice $F(s)$.
 
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{plant}
-  \caption{Step response of $F(s)$ and of its ZOH model $F^*(z)$.}
+  \caption{Přechodová charakteristika $F(s)$ a~jejího diskrétního modelu
+    $F^*(z)$.}
   \label{fig:plant}
 \end{figure}
 
-\section{Controller design}
+\section{Návrh regulátorů}
 
-\subsection{Controller structures}
+\subsection{Struktury regulátorů}
 
-The controllers are written in $z^{-1}$ with $S=1-z^{-1}$:
+Regulátory jsou zapsány v~$z^{-1}$, přičemž $S=1-z^{-1}$:
 \begin{equation}
   R(z)=\frac{Q(z^{-1})}{P(z^{-1})},\qquad
   \begin{aligned}
@@ -119,8 +127,8 @@ The controllers are written in $z^{-1}$ with $S=1-z^{-1}$:
     \text{PSD:}\ & Q=q_0+q_1z^{-1}+q_2z^{-2}, & P&=1-z^{-1}.
   \end{aligned}
 \end{equation}
-The coefficients relate to the positional form
-$R=K\bigl[1+T_s/(T_iS)+T_dS/T_s\bigr]$ by
+S~polohovým tvarem $R=K\bigl[1+T_s/(T_iS)+T_dS/T_s\bigr]$ souvisejí
+koeficienty vztahy
 \begin{align*}
   \text{P:}\ & q_0=K, \\
   \text{PD:}\ & q_0=K\Bigl(1+\frac{T_d}{T_s}\Bigr),\quad
@@ -128,45 +136,48 @@ $R=K\bigl[1+T_s/(T_iS)+T_dS/T_s\bigr]$ by
   \text{PSD:}\ & q_0=K\Bigl(1+\frac{T_s}{T_i}+\frac{T_d}{T_s}\Bigr),\quad
     q_1=-K\Bigl(1+\frac{2T_d}{T_s}\Bigr),\quad q_2=K\frac{T_d}{T_s}.
 \end{align*}
-The plant integrates, so P and PD already follow a reference step without
-offset; the summation term of PSD is needed to reject a load disturbance.
+Soustava sama integruje, takže už P a~PD regulátor sledují skok žádané
+veličiny bez trvalé odchylky; sumační složka PSD regulátoru je potřebná
+k~potlačení poruchy na vstupu soustavy.
 
-\subsection{Multiple dominant pole method}
+\subsection{Metoda násobného dominantního pólu}
 
-The closed loop has the characteristic polynomial
+Uzavřený obvod má charakteristický polynom
 \begin{equation}
   D(z^{-1}) = A(z^{-1})P(z^{-1}) + B(z^{-1})Q(z^{-1}).
 \end{equation}
-A controller with $m$ free coefficients is tuned so that $D$, written in
-positive powers of $z$, has one real pole $\alpha$ of multiplicity $m+1$:
+Regulátor s~$m$ volnými koeficienty se seřídí tak, aby měl polynom $D$,
+zapsaný v~kladných mocninách $z$, jeden reálný kořen $\alpha$ násobnosti
+$m+1$:
 \begin{equation}
   D^{(j)}(\alpha)=0,\qquad j=0,1,\dots,m .
   \label{eq:multipole}
 \end{equation}
-For the P controller, for example,
-$D(z)=(z-1)(z-d)^2+q_0(b_1z^2+b_2z+b_3)$ and~\eqref{eq:multipole} reads
-$D(\alpha)=D'(\alpha)=0$. The $m+1$ equations are linear in $q$, so the first
-$m$ give $q(\alpha)$ and the last becomes a polynomial in $\alpha$. Its real
-roots in $(0,1)$ are tried from the smallest (the fastest response) and the
-first \emph{dominant} one is kept, i.e.\ the remaining roots of
-$D(z)/(z-\alpha)^{m+1}$ satisfy $|p|<\alpha$. The design never cancels $B$,
-so the unstable sampling zero causes no problem.
+Například pro P~regulátor je
+$D(z)=(z-1)(z-d)^2+q_0(b_1z^2+b_2z+b_3)$ a~podmínky~\eqref{eq:multipole}
+znějí $D(\alpha)=D'(\alpha)=0$. Všech $m+1$ rovnic je lineárních v~$q$, takže
+prvních $m$ určí $q(\alpha)$ a~poslední přejde v~polynomiální rovnici
+pro~$\alpha$. Její reálné kořeny v~intervalu $(0,1)$ se zkoušejí od
+nejmenšího (nejrychlejší odezva) a~použije se první \emph{dominantní}, tedy
+takový, že zbývající kořeny polynomu $D(z)/(z-\alpha)^{m+1}$ splňují
+$|p|<\alpha$. Návrh polynom $B$ nikdy nekrátí, takže nula vně jednotkové
+kružnice stabilitu neohrožuje.
 
-\subsection{Results}
+\subsection{Výsledky návrhu}
 
-Table~\ref{tab:controllers} lists the designs and Figure~\ref{fig:poles} the
-closed-loop poles. Each $\alpha$ is the rightmost pole, repeated $m+1$ times;
-the PD and PSD terms in $z^{-1}$ add further poles near the origin.
+Navržené regulátory shrnuje tabulka~\ref{tab:controllers}, póly uzavřených
+obvodů ukazuje obrázek~\ref{fig:poles}. Pól $\alpha$ je v~každém obvodu
+nejvíce vpravo a~má násobnost $m+1$; členy se $z^{-1}$ v~PD a~PSD regulátoru
+přidávají další pól blízko počátku.
 
 \begin{table}[ht]
   \centering
-  \caption{Controllers by the multiple dominant pole method; $\max|p|$ is
-    the largest closed-loop pole magnitude.}
+  \caption{Regulátory navržené metodou násobného dominantního pólu.}
   \label{tab:controllers}
-  \begin{tabular}{lMMMMMM}
+  \begin{tabular}{lMMMMM}
     \hline
-    & \alpha & K & T_i\ [\mathrm{s}] & T_d\ [\mathrm{s}] & \max|p|
-    & q_0,\ q_1,\ q_2 \\
+    & \alpha & K & T_i\ [\mathrm{s}] & T_d\ [\mathrm{s}]
+    & q_0;\ q_1;\ q_2 \\
     \hline
     \ControllerRows
     \hline
@@ -176,44 +187,49 @@ the PD and PSD terms in $z^{-1}$ add further poles near the origin.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{poles}
-  \caption{Closed-loop poles in the $z$-plane, with a zoom on the dominant
-    multiple poles.}
+  \caption{Póly uzavřených obvodů v~rovině $z$ a~detail dominantních
+    násobných pólů.}
   \label{fig:poles}
 \end{figure}
 
-As a sanity check for the assigned values, the continuous P loop with
-$1/\bigl(s(s+1)^2\bigr)$ has the characteristic polynomial
-$s^3+2s^2+s+K$, whose double root $s=-1/3$ requires $K=4/27\approx0.148$.
-This maps to $z=e^{-T_s/3}\approx0.920$, close to the discrete
-$\alpha=\AlphaP$ with $K=\KP$; the small difference is the delay
-introduced by the hold.
+Pro zadané hodnoty lze výsledek porovnat se spojitým návrhem. Obvod
+s~P~regulátorem a~soustavou $1/\bigl(s(s+1)^2\bigr)$ má charakteristický
+polynom $s^3+2s^2+s+K$, jehož dvojnásobný kořen $s=-1/3$ vyžaduje
+$K=4/27\approx0{,}148$. Tomu odpovídá $z=e^{-T_s/3}\approx0{,}920$, což je
+blízko diskrétnímu $\alpha=\AlphaP$ s~$K=\KP$; malý rozdíl způsobuje zpoždění
+vnesené tvarovačem.
 
-\section{Closed-loop simulation}
+\section{Simulace uzavřeného obvodu}
 
-The loop is driven by a unit reference step $w$ at $t=0$ and a load step
-$v=\Disturbance$ added to the plant input at $t=\LoadTime$~s. The signals at
-the sampling instants up to $t=\Horizon$~s follow from
+Na obvod působí jednotkový skok žádané veličiny $w$ v~čase $t=0$ a~skoková
+porucha $v=\Disturbance$, která se přičítá na vstupu soustavy v~čase
+$t=\LoadTime$~s. Průběhy v~okamžicích vzorkování až do $t=\Horizon$~s
+vyplývají z~přenosů
 \[
   y = \frac{RF}{1+RF}\,w + \frac{F}{1+RF}\,v,\qquad
   u = \frac{R}{1+RF}\,w - \frac{RF}{1+RF}\,v .
 \]
-At steady state the plant input $u+v$ must vanish because the plant
-integrates. Without the summation term $u=K(w-y)$, hence the offset
-$y_\infty-w=v/K$; the PSD controller integrates the error and removes it.
-Table~\ref{tab:simulation} compares the simulation with this theory;
-overshoot, rise time and 2\,\% settling time are evaluated on the reference
-step before the load.
+Protože soustava integruje, musí být v~ustáleném stavu její vstup $u+v$
+nulový. Bez sumační složky je $u=K(w-y)$, a~vzniká tedy trvalá odchylka
+$y_\infty-w=v/K$; PSD regulátor odchylku integruje, a~tím ji odstraní.
+Tabulka~\ref{tab:simulation} porovnává simulaci s~touto teorií. Překmit, doba
+náběhu, doba ustálení (pásmo 2\,\%) a~$\mathrm{IAE}_w$ se vztahují
+k~odezvě na skok žádané veličiny před příchodem poruchy, zatímco IAE zahrnuje
+celou simulaci včetně poruchy, a~závisí proto i~na její velikosti a~na délce
+simulace.
 
 \begin{table}[ht]
   \centering
-  \caption{Response metrics: overshoot OS, rise time $t_r$, settling time
-    $t_s$, integral of absolute error, largest control action, final offset
-    $y-w$ and its theoretical value.}
+  \caption{Ukazatele kvality regulace: překmit $\sigma$, doba náběhu $t_r$,
+    doba ustálení $t_s$, integrál absolutní odchylky před poruchou
+    ($\mathrm{IAE}_w$) a~za celou simulaci (IAE), největší akční zásah, konečná
+    odchylka $y-w$ a~její teoretická hodnota.}
   \label{tab:simulation}
-  \begin{tabular}{lMMMMMMM}
+  \begin{tabular}{lMMMMMMMM}
     \hline
-    & \mathrm{OS}\ [\%] & t_r\ [\mathrm{s}] & t_s\ [\mathrm{s}]
-    & \mathrm{IAE} & \max|u| & \text{offset} & \text{theory} \\
+    & \sigma\ [\%] & t_r\ [\mathrm{s}] & t_s\ [\mathrm{s}]
+    & \mathrm{IAE}_w & \mathrm{IAE} & \max|u| & \text{odchylka}
+    & \text{teorie} \\
     \hline
     \SimulationRows
     \hline
@@ -223,47 +239,55 @@ step before the load.
 \begin{figure}[ht]
   \centering
   \includegraphics[width=\linewidth]{response}
-  \caption{Output $y$ and control action $u$ of the three loops.}
+  \caption{Regulovaná veličina $y$ a~akční veličina $u$ všech tří obvodů.}
   \label{fig:response}
 \end{figure}
 
-Figure~\ref{fig:response} shows the responses. The P loop is aperiodic but
-slow ($t_s=\SettleP$~s). The PD loop is about twice as fast and still does
-not overshoot, at the price of a derivative kick $u(0)=q_0=\UmaxPD$. Only the
-PSD loop rejects the load (offset $\OffsetPSD$ against $\OffsetP$ and
-$\OffsetPD$), and it is the fastest to rise ($t_r=\RisePSD$~s), but it
-overshoots by $\OvershootPSD\,\%$: the summation term adds a closed-loop
-zero, and the multiple pole method places only the poles. Its initial kick
-$\UmaxPSD$ is also the largest. The P offset has not fully settled at the
-end of the window ($\OffsetP$ against $v/K=\TheoryP$), since the slowest
-loop needs the longest horizon.
+Průběhy ukazuje obrázek~\ref{fig:response}. Obvod s~P~regulátorem je
+aperiodický, ale pomalý ($t_s=\SettleP$~s). PD regulátor je přibližně dvakrát
+rychlejší ($t_s=\SettlePD$~s) a~také nepřekmitne, platí za to však velkým
+počátečním akčním zásahem $u(0)=q_0=\UmaxPD$. Poruchu odstraní pouze PSD
+regulátor (odchylka $\OffsetPSD$ oproti $\OffsetP$ a~$\OffsetPD$). Má také
+nejkratší dobu náběhu ($t_r=\RisePSD$~s), ale překmitne o~$\OvershootPSD\,\%$,
+a~ustálí se proto nejpozději ($t_s=\SettlePSD$~s): sumační složka přidává do
+uzavřeného obvodu nulu, kdežto metoda násobného pólu umisťuje jen póly. Jeho
+počáteční zásah $\UmaxPSD$ je rovněž největší.
 
-\section{Conclusion}
+Pořadí podle integrálu odchylky závisí na úloze. Při samotném sledování
+žádané veličiny je nejlepší PD ($\mathrm{IAE}_w=\IaeStepPD$ oproti
+$\IaeStepPSD$ u~PSD), za celou simulaci s~poruchou naopak PSD
+($\mathrm{IAE}=\IaePSD$ oproti $\IaePD$ u~PD). Odchylka u~P~regulátoru se do
+konce simulace zcela neustálila ($\OffsetP$ oproti $v/K=\TheoryP$), protože
+tento obvod má nejpomalejší dominantní pól.
 
-The ZOH model $F^*(z)$ was derived by residues for any order; for the
-assigned plant it keeps the integrator and has one zero outside the unit
-circle, so the controllers must not cancel the plant numerator. The multiple
-dominant pole method gives each controller in closed form from one
-polynomial equation in $\alpha$, with no cancellation. P and PD give
-aperiodic responses, PD about twice as fast; PSD is the fastest and the only
-one that removes the offset caused by a load disturbance, at the cost of
-overshoot and larger control action.
+\section{Závěr}
+
+Diskrétní model $F^*(z)$ byl odvozen pomocí reziduí pro libovolný řád. Pro
+zadanou soustavu zachovává integrátor a~má jednu nulu vně jednotkové kružnice,
+takže regulátor nesmí krátit její čitatel. Metoda násobného dominantního
+pólu tuto podmínku splňuje a~převádí návrh každého regulátoru na jedinou
+polynomiální rovnici pro~$\alpha$. P~a~PD regulátor dávají aperiodickou
+odezvu, PD přibližně dvakrát rychlejší a~s~nejkratším ustálením. PSD regulátor má nejrychlejší náběh a~jako jediný odstraní trvalou
+odchylku způsobenou poruchou, ovšem za cenu překmitu, delšího ustálení
+a~většího zásahu. Bez poruch je tedy nejvhodnější PD, při trvalé
+poruše PSD.
 
 \appendix
-\section{Reproducing the results}
+\section{Reprodukce výsledků}
 \label{sec:reproduce}
 
-The program is written in Python and managed with uv:
+Program je napsán v~Pythonu a~spravován nástrojem uv:
 \begin{verbatim}
-make install                     # create .venv from uv.lock
-make run                         # tables, build/*.json, figures/
-make run ARGS="--order 3 --sample-time 0.5"
-make report                      # make run, then report/report.pdf
+make install       # vytvoří .venv podle uv.lock
+make run           # tabulky, build/*.json, figures/
+make run ARGS="--order 3 --sample-time 0.5 --horizon 100"
+make report        # make run a poté report/report.pdf
 \end{verbatim}
-\texttt{src/plant.py} derives $F^*(z)$, \texttt{src/controller.py} designs the
-controllers, \texttt{src/simulation.py} simulates the loops, and
-\texttt{src/output/} writes the console tables, JSON files, figures and the
-\LaTeX{} macros used in this report. The discussion refers to the assigned
-values; the tables and figures follow any options given to \texttt{make run}.
+Přenos $F^*(z)$ odvozuje soubor \texttt{src/plant.py}, regulátory navrhuje
+\texttt{src/controller.py}, uzavřené obvody simuluje \texttt{src/simulation.py}
+a~adresář \texttt{src/output/} obsahuje zápis tabulek, souborů JSON, obrázků
+a~maker \LaTeX u použitých v~této zprávě. Slovní komentář se vztahuje k~zadaným
+hodnotám; tabulky a~obrázky odpovídají volbám předaným příkazu
+\texttt{make report}.
 
 \end{document}

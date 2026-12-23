@@ -13,7 +13,7 @@ Requires [uv](https://docs.astral.sh/uv/) (Python 3.14 is fetched automatically)
 ```sh
 make install            # uv sync (creates .venv from uv.lock)
 make run                # uv run python -m src (defaults T=1, n=2, Ts=0.25)
-make run ARGS="--order 3 --sample-time 0.5"
+make run ARGS="--order 3 --sample-time 0.5 --horizon 100"
 make run ARGS="--horizon 80 --disturbance 0.1"
 make report             # make run, then report/report.pdf (pdflatex)
 make lint               # flake8 (PEP 257 docstrings) + mypy --strict
@@ -171,13 +171,14 @@ middle; step metrics are shown as `-` (JSON `null`) if the response does
 not reach 90 % before the load.
 
 **Results** ($T=1$, $n=2$, $T_s=0.25$; overshoot, rise and 2 % settling
-time from `control.step_info` on the reference part):
+time from `control.step_info` on the reference part; IAE$_w$ ends where the
+load starts, IAE covers the whole horizon):
 
-| | OS [%] | $t_r$ [s] | $t_s$ [s] | IAE | $\max\lvert u\rvert$ | offset | theory $v/K$ |
-|---|---|---|---|---|---|---|---|
-| P   | 0.00  | 10.50 | 19.00 | 15.197 | 0.142 | 0.3515 | 0.3518 |
-| PD  | 0.00  | 5.75  | 10.50 | 8.638  | 1.337 | 0.1902 | 0.1902 |
-| PSD | 28.99 | 2.75  | 19.50 | 5.693  | 2.008 | 0.0002 | 0      |
+| | OS [%] | $t_r$ [s] | $t_s$ [s] | IAE$_w$ | IAE | $\max\lvert u\rvert$ | offset | theory $v/K$ |
+|---|---|---|---|---|---|---|---|---|
+| P   | 0.00  | 10.50 | 19.00 | 7.032 | 15.197 | 0.142 | 0.3515 | 0.3518 |
+| PD  | 0.00  | 5.75  | 10.50 | 3.803 | 8.638  | 1.337 | 0.1902 | 0.1902 |
+| PSD | 28.99 | 2.75  | 19.50 | 4.676 | 5.693  | 2.008 | 0.0002 | 0      |
 
 ![Closed-loop responses](figures/response.png)
 
@@ -185,7 +186,10 @@ time from `control.step_info` on the reference part):
   overshoot, at the price of a derivative kick $u(0)=q_0=1.34$.
 - PSD is the only one that rejects the load ($y\to w$), but it overshoots
   by 29 %: the integral adds a closed-loop zero, and the multiple pole only
-  fixes the poles. Its initial kick is the largest, $q_0=2.01$.
+  fixes the poles. It rises fastest but settles last, and its initial kick
+  is the largest, $q_0=2.01$.
+- PD has the smallest IAE for the reference step alone; PSD wins over the
+  whole horizon because it removes the load.
 - The P offset (0.3515 vs 0.3518) has not fully decayed 30 s after the
   load; the slowest loop needs the longest horizon.
 
@@ -193,7 +197,8 @@ time from `control.step_info` on the reference part):
 
 Each $\alpha$ is the rightmost closed-loop pole with multiplicity
 $m+1$ (2, 3, 4 coincident markers); the remaining poles lie closer to the
-origin (PD and PSD add poles at $z=0$ from their $z^{-1}$ terms).
+origin (the $z^{-1}$ terms of PD and PSD each add one near $z=0$, at
+$-0.003$ and $-0.005$).
 
 ![Plant step response](figures/plant.png)
 
@@ -203,20 +208,23 @@ $F(s)$, a visual check of Task 1.
 ## Task 4 — LaTeX report
 
 [`report/report.pdf`](report/report.pdf) (committed) is built from
-`report/report.tex` by `make report`, which runs the program first and then
-`pdflatex` twice (for cross-references). The report covers the choice of
+`report/report.tex` by `make report`. It is written in Czech, and so are the
+labels of the figures; numbers use decimal commas. The command runs the
+program first and then `pdflatex` twice (for cross-references). The report
+covers the choice of
 $T_s$, the residue derivation of $F^*(z)$ (both residues for $n=2$ written
 out), the controller structures and their relation to $K$, $T_i$, $T_d$,
 the multiple dominant pole method, the simulation and a conclusion.
 
-No number is typed into the report by hand. `TexWriter`
+No result is typed into the report by hand. `TexWriter`
 (`src/output/tex.py`) is a third `Writer`; it saves `build/tex/plant.tex`,
 `controllers.tex` and `simulation.tex` as `\newcommand` macros (e.g.
 `\AlphaPSD`, `\OffsetP`, `\ControllerRows`), which `report.tex` inputs
 next to the figures in `figures/*.pdf`. Running `make report ARGS=...`
 updates every table, figure and number for other options; the discussion
 text describes the assigned case. Only base LaTeX packages (amsmath,
-array, geometry, graphicx) are used, so a minimal TeX Live suffices.
+array, fontenc, geometry, graphicx) and `lmodern` are used; Czech names are
+set by hand and hyphenation is off, so babel-czech is not needed.
 
 ### Files
 

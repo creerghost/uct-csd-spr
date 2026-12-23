@@ -1,6 +1,7 @@
 """LaTeX macros with the computed results, read by ``report/report.tex``."""
 
 import math
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -36,14 +37,13 @@ class TexWriter(Writer):
         rows = []
         for c in controllers:
             info, name = c.summary(), c.structure.name
-            g, pmax = info["gains"], np.max(np.abs(info["poles"]))
+            g = info["gains"]
             values = {"Alpha": self._num(info["alpha"], 6),
                       "K": self._num(g["K"], 6), "Ti": self._num(g["Ti"], 4),
                       "Td": self._num(g["Td"] or math.nan, 4)}
             macros |= {key + name: v for key, v in values.items()}
-            q = ", ".join(self._num(v, 6) for v in info["q"])
-            rows.append(" & ".join([name, *values.values(),
-                                    self._num(pmax, 6), q]))
+            q = r";\ ".join(self._num(v, 6) for v in info["q"])
+            rows.append(" & ".join([name, *values.values(), q]))
         macros["ControllerRows"] = self._rows(rows)
         self._save("controllers", macros)
 
@@ -59,6 +59,7 @@ class TexWriter(Writer):
             values = {"Overshoot": self._num(m["overshoot"], 2),
                       "Rise": self._num(m["rise_time"], 2),
                       "Settle": self._num(m["settling_time"], 2),
+                      "IaeStep": self._num(m["iae_step"], 3),
                       "Iae": self._num(m["iae"], 3),
                       "Umax": self._num(m["u_max"], 3),
                       "Offset": self._num(m["offset"], 4),
@@ -91,10 +92,11 @@ class TexWriter(Writer):
         texts = [f"{v.real:.4f}" if abs(v.imag) < 1e-6
                  else f"{v.real:.4f}{v.imag:+.4f}j"
                  for v in sorted(values, key=abs, reverse=True)]
-        return ",\\ ".join(texts)
+        return r";\ ".join(texts)
 
     def _save(self, name: str, macros: dict[str, str]) -> None:
-        r"""Write ``macros`` as ``\newcommand`` lines to ``name.tex``."""
+        r"""Write ``macros`` as ``\newcommand`` lines, with decimal commas."""
         self.out_dir.mkdir(parents=True, exist_ok=True)
         lines = [rf"\newcommand{{\{k}}}{{{v}}}" for k, v in macros.items()]
-        (self.out_dir / f"{name}.tex").write_text("\n".join(lines) + "\n")
+        text = re.sub(r"(?<=\d)\.(?=\d)", "{,}", "\n".join(lines))
+        (self.out_dir / f"{name}.tex").write_text(text + "\n")

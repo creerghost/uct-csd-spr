@@ -15,11 +15,15 @@ FINAL_TOL = 1e-3  # absolute final-value tolerance in output units
 
 
 class Metrics(TypedDict):
-    """Reference-step and load metrics; ``nan`` when not available."""
+    """Reference-step and load metrics; ``nan`` when not available.
+
+    ``iae_step`` ends where the load starts, ``iae`` covers the whole horizon.
+    """
 
     overshoot: float
     rise_time: float
     settling_time: float
+    iae_step: float
     iae: float
     u_max: float
     offset: float
@@ -85,6 +89,7 @@ class Simulation(Component):
     def metrics(self) -> Metrics:
         """Return step and load metrics; ``nan`` if the window is too short."""
         t, y, u = self.response
+        error = np.abs(1.0 - y) * (t[1] - t[0])
         ref = t < self.load_time if self.disturbance else t >= 0
         step = {"Overshoot": np.nan, "RiseTime": np.nan,
                 "SettlingTime": np.nan}
@@ -94,7 +99,7 @@ class Simulation(Component):
         return Metrics(
             overshoot=step["Overshoot"], rise_time=step["RiseTime"],
             settling_time=step["SettlingTime"],
-            iae=float(np.sum(np.abs(1.0 - y)) * (t[1] - t[0])),
+            iae_step=float(np.sum(error[ref])), iae=float(np.sum(error)),
             u_max=float(np.max(np.abs(u))), offset=float(y[-1] - 1.0),
             expected_offset=self.expected_offset)
 

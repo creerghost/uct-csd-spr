@@ -53,15 +53,15 @@ class ResultWriter(Writer):
         load = simulations[0]
         self._title(f"Simulation (w = 1, load v = {load.disturbance:g} at "
                     f"t = {load.load_time:g} s)")
-        print(f"  {'':<4}{'OS [%]':>9}{'tr [s]':>9}{'ts [s]':>9}{'IAE':>9}"
-              f"{'|u|max':>9}{'offset':>10}{'theory':>10}")
+        print(f"  {'':<4}{'OS [%]':>9}{'tr [s]':>9}{'ts [s]':>9}{'IAE w':>9}"
+              f"{'IAE':>9}{'|u|max':>9}{'offset':>10}{'theory':>10}")
         for name, info in infos.items():
             m = info["metrics"]
             print(f"  {name:<4}{self._number(m['overshoot'], 2, 9)}"
                   f"{self._number(m['rise_time'], 2, 9)}"
                   f"{self._number(m['settling_time'], 2, 9)}"
-                  f"{m['iae']:>9.3f}{m['u_max']:>9.3f}{m['offset']:>10.4f}"
-                  f"{m['expected_offset']:>10.4f}")
+                  f"{m['iae_step']:>9.3f}{m['iae']:>9.3f}{m['u_max']:>9.3f}"
+                  f"{m['offset']:>10.4f}{m['expected_offset']:>10.4f}")
         self._save("simulation.json", infos)
 
     @staticmethod

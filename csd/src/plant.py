@@ -12,7 +12,7 @@ import sympy as sp
 from .component import Component
 
 s, z = sp.symbols("s z")
-T, Ts, d = sp.symbols("T T_s d", positive=True)
+T, Ts = sp.symbols("T T_s", positive=True)
 FloatArray = npt.NDArray[np.float64]
 ComplexArray = npt.NDArray[np.complex128]
 PRECISION = 50  # digits for evaluating F*(z): its coefficients cancel heavily
@@ -44,7 +44,6 @@ class PlantSummary(TypedDict):
     den: FloatArray
     poles: ComplexArray
     zeros: ComplexArray
-    latex: str
 
 
 @dataclass(frozen=True)
@@ -65,17 +64,6 @@ class AstaticPlant(Component):
         image = residue(kernel, sp.Integer(0), 2)
         image += residue(kernel, -1 / T, self.order)
         return sp.factor(sp.simplify((z - 1) / z * image))
-
-    @cached_property
-    def latex(self) -> str:
-        """Return ``F*(z)`` in LaTeX, lag pole ``d = exp(-T_s / T)``."""
-        in_d = sp.expand(self.symbolic.subs(Ts, -T * sp.log(d)))
-        num, den = sp.fraction(sp.factor(sp.simplify(in_d)))
-        num = sp.expand(sp.expand(num).subs(sp.log(d), -Ts / T))
-        coeffs = sp.Poly(num, z).all_coeffs()
-        terms = [sp.factor(c) * z ** (len(coeffs) - 1 - k)
-                 for k, c in enumerate(coeffs)]
-        return str(sp.latex(sp.Add(*terms, evaluate=False) / sp.factor(den)))
 
     @cached_property
     def coefficients(self) -> tuple[FloatArray, FloatArray]:
@@ -130,9 +118,9 @@ class AstaticPlant(Component):
                                  " use a longer Ts or a lower order")
 
     def summary(self) -> PlantSummary:
-        """Return constants, coefficients, poles, zeros and LaTeX ``F*(z)``."""
+        """Return the constants, coefficients, poles and zeros."""
         tf = self.tf()
         return PlantSummary(
             time_constant=self.time_constant, order=self.order,
             sample_time=self.sample_time, num=self.num, den=self.den,
-            poles=tf.poles(), zeros=tf.zeros(), latex=self.latex)
+            poles=tf.poles(), zeros=tf.zeros())

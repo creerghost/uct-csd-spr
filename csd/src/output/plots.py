@@ -1,4 +1,4 @@
-"""Figures of the plant, the closed-loop poles and the responses."""
+"""Figures for the Czech report: plant, closed-loop poles, responses."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -7,6 +7,7 @@ import control
 import numpy as np
 from matplotlib import rc_context
 from matplotlib.figure import Figure
+from matplotlib.ticker import ScalarFormatter
 from matplotlib.typing import RcKeyType
 
 from ..controller import MultipoleController
@@ -25,6 +26,14 @@ STYLE: dict[RcKeyType, Any] = {
     "savefig.bbox": "tight"}
 
 
+class CommaFormatter(ScalarFormatter):
+    """Default tick labels with a decimal comma."""
+
+    def __call__(self, x: float, pos: int | None = None) -> str:
+        """Return the label of tick ``x``."""
+        return super().__call__(x, pos).replace(".", ",")
+
+
 @dataclass(frozen=True)
 class Plotter(Writer):
     """Save every figure as PDF (for LaTeX) and PNG (for the README)."""
@@ -41,9 +50,9 @@ class Plotter(Writer):
         with rc_context(STYLE):
             fig = Figure(layout="constrained", figsize=(6.3, 2.8))
             ax = fig.subplots()
-            ax.plot(t, y, color=COLORS["P"], label="F(s), continuous")
+            ax.plot(t, y, color=COLORS["P"], label="F(s), spojitá")
             ax.plot(k, y_k, "o", color=COLORS["PD"], markersize=4,
-                    label=f"F*(z), samples every {ts:g} s")
+                    label=f"F*(z), vzorky po {self._num(ts)} s")
             ax.set(xlabel="t [s]", ylabel="y", xlim=(0, t_end))
             ax.legend(loc="upper left")
             self._save("plant", fig)
@@ -65,35 +74,40 @@ class Plotter(Writer):
                     ax.plot(p.real, p.imag, MARKERS[name], color=COLORS[name],
                             markersize=7, markerfacecolor="none",
                             markeredgewidth=1.5,
-                            label=f"{name}: {c.structure.size + 1}x alpha = "
-                            f"{c.alpha:.4f}")
+                            label=f"{name}: {c.structure.size + 1}× α = "
+                            f"{self._num(c.alpha, '.4f')}")
                 ax.set(xlabel="Re z", ylabel="Im z", aspect="equal")
             half = (1.0 - low + margin) / 2
             axes[0].set(xlim=(-1.1, 1.1), ylim=(-1.1, 1.1))
             axes[1].set(xlim=(low - margin, 1.0), ylim=(-half, half),
-                        ylabel="", title="zoom on the dominant poles")
-            axes[0].legend(loc="lower left", fontsize=8)
+                        ylabel="", title="detail dominantních pólů")
+            fig.legend(*axes[0].get_legend_handles_labels(),
+                       loc="outside upper center", ncols=3)
             self._save("poles", fig)
 
     def simulations(self, simulations: list[Simulation]) -> None:
-        """Plot ``y`` with the reference and ``u`` below it, as staircases."""
+        """Plot ``y`` with the reference and ``u`` below it, as staircases.
+
+        ``u`` is stacked in reverse so the larger kicks do not hide the others.
+        """
         first = simulations[0]
         with rc_context(STYLE):
             fig = Figure(layout="constrained", figsize=(6.3, 4.6))
             ax_y, ax_u = fig.subplots(2, 1, sharex=True)
-            for s in simulations:
+            for i, s in enumerate(simulations):
                 t, y, u = s.response
                 name = s.controller.structure.name
                 ax_y.plot(t, y, drawstyle="steps-post", color=COLORS[name],
                           label=name)
-                ax_u.plot(t, u, drawstyle="steps-post", color=COLORS[name])
+                ax_u.plot(t, u, drawstyle="steps-post", color=COLORS[name],
+                          zorder=3 - 0.1 * i)
             t = first.response[0]
             ax_y.plot(t, np.ones_like(t), "--", color=MUTED, linewidth=1.0,
                       label="w")
             for ax in (ax_y, ax_u):
                 ax.axvline(first.load_time, color=MUTED, linestyle=":",
                            linewidth=1.0)
-            ax_y.annotate(f" load v = {first.disturbance:g}",
+            ax_y.annotate(f" porucha v = {self._num(first.disturbance)}",
                           (first.load_time, 0.05), color=MUTED,
                           xycoords=("data", "axes fraction"))
             ax_y.set(ylabel="y")
@@ -102,8 +116,17 @@ class Plotter(Writer):
                         ncols=4)
             self._save("response", fig)
 
+    @staticmethod
+    def _num(value: float, spec: str = "g") -> str:
+        """Return ``value`` formatted by ``spec`` with a decimal comma."""
+        return format(value, spec).replace(".", ",")
+
     def _save(self, name: str, fig: Figure) -> None:
         """Save ``fig`` as ``name.pdf`` and ``name.png`` in ``out_dir``."""
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        for ext in ("pdf", "png"):
-            fig.savefig(self.out_dir / f"{name}.{ext}", dpi=200)
+        for ax in fig.axes:
+            ax.xaxis.set_major_formatter(CommaFormatter())
+            ax.yaxis.set_major_formatter(CommaFormatter())
+        fig.savefig(self.out_dir / f"{name}.pdf",
+                    metadata={"CreationDate": None})  # same bytes each run
+        fig.savefig(self.out_dir / f"{name}.png", dpi=200)
