@@ -7,6 +7,7 @@ from .arg_parser import ArgParser
 from .confusion import Confusion
 from .data import WineData
 from .grid import GridSearch
+from .nested import NestedValidation
 from .output import Plotter, ResultWriter, TexWriter
 from .pca import PrincipalComponents
 from .validation import CrossValidation
@@ -21,13 +22,15 @@ def run() -> None:
     pca = PrincipalComponents(data, args.max_dim)
     cv = CrossValidation(args.folds, args.repeats, args.seed, args.metric)
     grid = GridSearch(data, cv, args.max_dim, args.max_k)
+    nested = NestedValidation(grid)
     confusion = Confusion(data, cv, grid.best)
-    for component in [data, pca, grid, confusion]:
+    for component in [data, pca, grid, nested, confusion]:
         component.verify()
     for w in writers:
         w.data(data)
         w.pca(pca)
         w.grid(grid)
+        w.nested(nested)
         w.confusion(confusion)
 
 

@@ -1,6 +1,7 @@
-"""Figures of the data, the PCA, the grid search and the confusion matrix."""
+"""Figures for the Czech report: data, PCA, grid search, confusion matrix."""
 
 from dataclasses import dataclass
+from itertools import cycle
 from typing import Any
 
 import numpy as np
@@ -9,17 +10,19 @@ from matplotlib.axes import Axes
 from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
+from matplotlib.patheffects import withStroke
 from matplotlib.typing import RcKeyType
 
 from ..confusion import Confusion
 from ..data import FloatArray, WineData
 from ..grid import GridSearch
 from ..pca import PrincipalComponents
-from ..validation import METRIC_LABELS, Score
-from .base import Writer
+from ..validation import Score
+from .base import METRIC_NAMES, Writer
 
 CLASS_COLORS = ["#257de0", "#f47230", "#00b894"]  # all-pairs CVD-safe
 CLASS_MARKERS = ["o", "s", "^"]
+DIM_MARKERS = "os^Dv*"  # neighbouring blues are hard to tell apart
 BLUES = LinearSegmentedColormap.from_list(  # sequential blue, light -> dark
     "blues", ["#cce3fd", "#84b9f3", "#338ced", "#2370cd", "#1757ac",
               "#0e3d7e"])
@@ -51,7 +54,8 @@ class Plotter(Writer):
                     color=CLASS_COLORS[0], markersize=6)
             ax.set_yticks(np.arange(len(order)),
                           [data.features[i] for i in order])
-            ax.set(xscale="log", xlabel="standard deviation (original units)",
+            ax.set(xscale="log",
+                   xlabel="směrodatná odchylka (původní jednotky)",
                    xlim=(std.min() / 2, std.max() * 2))
             ax.grid(axis="y", visible=False)
             self._save("scales", fig)
@@ -69,23 +73,24 @@ class Plotter(Writer):
     def confusion(self, confusion: Confusion) -> None:
         """Plot the confusion matrix as row shares with the counts."""
         m = confusion.matrix
-        shares = m / m.sum(axis=1, keepdims=True)
+        shares = 100 * m / m.sum(axis=1, keepdims=True)
         classes = confusion.data.classes
         s = confusion.score
-        dim = "no PCA" if s.dim is None else f"D = {s.dim}"
+        dim = "bez PCA" if s.dim is None else f"D = {s.dim}"
         with rc_context(STYLE):
             fig = Figure(layout="constrained", figsize=(3.8, 3.3))
             ax = fig.subplots()
-            image = ax.imshow(shares, cmap=BLUES, vmin=0, vmax=1)
-            self._annotate(ax, shares, Normalize(0, 1), lambda i, j:
-                           f"{m[i, j]}\n{100 * shares[i, j]:.1f} %")
+            image = ax.imshow(shares, cmap=BLUES, vmin=0, vmax=100)
+            self._annotate(ax, shares, Normalize(0, 100), lambda i, j:
+                           f"{m[i, j]}\n{self._num(float(shares[i, j]))} %")
             ticks = np.arange(len(classes))
             ax.set_xticks(ticks, classes)
             ax.set_yticks(ticks, classes)
-            ax.set(xlabel="predicted class", ylabel="true class",
-                   title=f"{dim}, k = {s.k}, {confusion.cv.repeats} repeats")
+            ax.set(xlabel="predikovaná třída", ylabel="skutečná třída",
+                   title=f"{dim}, k = {s.k}, "
+                         f"opakování: {confusion.cv.repeats}")
             ax.grid(False)
-            fig.colorbar(image, ax=ax, label="share of the true class",
+            fig.colorbar(image, ax=ax, label="podíl skutečné třídy [%]",
                          shrink=0.8)
             self._save("confusion", fig)
 
@@ -102,20 +107,20 @@ class Plotter(Writer):
             ax_eig.annotate("λ = 1 (Kaiser)", (n[-1] + 0.4, 1.0),
                             xytext=(0, 3), textcoords="offset points",
                             ha="right", va="bottom", color=MUTED)
-            ax_eig.set(xlabel="component", ylabel="eigenvalue λ", xticks=n)
+            ax_eig.set(xlabel="komponenta", ylabel="vlastní číslo λ", xticks=n)
             cum = 100 * pca.cumulative
             ax_cum.plot(n, cum, "o-", color=CLASS_COLORS[0], markersize=4)
             ax_cum.axvline(pca.max_dim, color=MUTED, linestyle=":",
                            linewidth=1.0)
             kept_share = cum[pca.max_dim - 1]
             right = pca.max_dim > len(n) / 2  # keep the label in the frame
-            ax_cum.annotate(f"D = {pca.max_dim}: {kept_share:.1f} %",
+            ax_cum.annotate(f"D = {pca.max_dim}: {self._num(kept_share)} %",
                             (pca.max_dim, 2), xytext=(-4 if right else 4, 0),
                             textcoords="offset points",
                             ha="right" if right else "left", va="bottom",
                             color=MUTED)
-            ax_cum.set(xlabel="number of components D",
-                       ylabel="cumulative variance [%]", xticks=n,
+            ax_cum.set(xlabel="počet komponent D",
+                       ylabel="kumulativní rozptyl [%]", xticks=n,
                        ylim=(0, 102))
             for ax in (ax_eig, ax_cum):
                 ax.grid(axis="x", visible=False)
@@ -133,8 +138,8 @@ class Plotter(Writer):
                 ax.scatter(z[y == c, 0], z[y == c, 1], s=22,
                            marker=CLASS_MARKERS[c], color=CLASS_COLORS[c],
                            edgecolors="white", linewidths=0.6, label=name)
-            ax.set(xlabel=f"PC1 ({share[0]:.1f} % of variance)",
-                   ylabel=f"PC2 ({share[1]:.1f} % of variance)")
+            ax.set(xlabel=f"PC1 ({self._num(share[0])} % rozptylu)",
+                   ylabel=f"PC2 ({self._num(share[1])} % rozptylu)")
             ax.set_aspect("equal", adjustable="datalim")
             ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncols=3)
             self._save("scatter", fig)
@@ -147,14 +152,15 @@ class Plotter(Writer):
             fig = Figure(layout="constrained", figsize=(6.3, 3.0))
             ax = fig.subplots()
             image = ax.imshow(mean, cmap=BLUES, norm=norm, aspect="auto")
-            self._annotate(ax, mean, norm, lambda i, j: f"{mean[i, j]:.1f}",
-                           fontsize=7)
+            self._annotate(ax, mean, norm, lambda i, j:
+                           self._num(float(mean[i, j])), fontsize=7)
             ax.set_xticks(np.arange(len(grid.ks)), map(str, grid.ks))
             ax.set_yticks(np.arange(len(grid.dims)), map(str, grid.dims))
-            ax.set(xlabel="neighbours k", ylabel="PCA dimension D")
+            ax.set(xlabel="počet sousedů k", ylabel="dimenze PCA D")
             ax.grid(False)
             same = grid.best is grid.simplest
-            marks = [(grid.best, "-", "best = 1-SE" if same else "best")]
+            marks = [(grid.best, "-", "nejlepší = 1-SE" if same
+                      else "nejlepší")]
             if not same:
                 marks.append((grid.simplest, "--", "1-SE"))
             for score, style, label in marks:
@@ -162,12 +168,13 @@ class Plotter(Writer):
                 ax.add_patch(Rectangle((col - 0.45, row - 0.45), 0.9, 0.9,
                                        fill=False, edgecolor=INK,
                                        linestyle=style, linewidth=1.5,
-                                       label=label))
+                                       label=label, path_effects=[
+                                           withStroke(linewidth=3.5,
+                                                      foreground="white")]))
             ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0),
                       ncols=2)
-            metric = METRIC_LABELS[grid.cv.metric]
-            fig.colorbar(image, ax=ax, label=f"mean {metric} [%]",
-                         pad=0.01)
+            fig.colorbar(image, ax=ax, pad=0.01,
+                         label=f"{METRIC_NAMES[grid.cv.metric]} [%]")
             self._save("heatmap", fig)
 
     def _score_k(self, grid: GridSearch) -> None:
@@ -179,24 +186,31 @@ class Plotter(Writer):
         with rc_context(STYLE):
             fig = Figure(layout="constrained", figsize=(6.3, 3.4))
             ax = fig.subplots()
-            for d, row, color in zip(grid.dims, mean, shades):
+            for d, row, color, marker in zip(
+                    grid.dims, mean, shades, cycle(DIM_MARKERS)):
                 top = d == best.dim
-                ax.plot(grid.ks, row, "o-" if top else "-", color=color,
-                        linewidth=2.2 if top else 1.0, markersize=4,
+                ax.plot(grid.ks, row, marker=marker, color=color,
+                        linewidth=2.2 if top else 1.0,
+                        markersize=6 if top else 4,
                         label=f"D = {d}", zorder=3 if top else 2)
             ax.plot(grid.ks, [100 * s.mean for s in grid.baselines], "--",
-                    color=CLASS_COLORS[1], linewidth=1.5, label="no PCA")
+                    color=CLASS_COLORS[1], linewidth=1.5, label="bez PCA")
             ax.axhline(floor, color=MUTED, linestyle=":", linewidth=1.0)
-            ax.annotate(f"best − SE = {floor:.2f} %", (grid.ks[0], floor),
-                        xytext=(0, 3), textcoords="offset points",
-                        va="bottom", color=MUTED)
-            ax.set(xlabel="neighbours k",
-                   ylabel=f"mean {METRIC_LABELS[grid.cv.metric]} [%]",
+            ax.annotate(f"nejlepší − SE = {self._num(floor, 2)} %",
+                        (grid.ks[0], floor), xytext=(0, 3),
+                        textcoords="offset points", va="bottom", color=MUTED)
+            ax.set(xlabel="počet sousedů k",
+                   ylabel=f"{METRIC_NAMES[grid.cv.metric]} [%]",
                    xticks=grid.ks,
                    xlim=(grid.ks[0] - 0.5, grid.ks[-1] + 0.5))
             ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0),
                       ncols=4)
             self._save("score_k", fig)
+
+    @staticmethod
+    def _num(value: float, digits: int = 1) -> str:
+        """Return ``value`` rounded to ``digits`` with a decimal comma."""
+        return f"{value:.{digits}f}".replace(".", ",")
 
     @staticmethod
     def _cell(grid: GridSearch, score: Score) -> tuple[int, int]:

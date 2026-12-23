@@ -43,25 +43,10 @@ class CrossValidation:
                                        random_state=self.seed)
 
 
-class ScoreSummary(TypedDict):
-    """Key results of ``Score``."""
-
-    dim: int | None
-    k: int
-    mean: float
-    std: float
-    se: float
-
-
 @dataclass(frozen=True)
-class Score:
-    """Test scores of one ``(dim, k)`` pair, shape ``(repeats, folds)``.
+class FoldScores:
+    """Scores of all test folds, shape ``(repeats, folds)``."""
 
-    ``dim`` is ``None`` for k-NN on the standardised data without PCA.
-    """
-
-    dim: int | None
-    k: int
     splits: FloatArray
 
     @property
@@ -81,6 +66,24 @@ class Score:
         Repeats reuse the same samples, so they do not shrink it further.
         """
         return self.std / math.sqrt(self.splits.shape[1])
+
+
+class ScoreSummary(TypedDict):
+    """Key results of ``Score``."""
+
+    dim: int | None
+    k: int
+    mean: float
+    std: float
+    se: float
+
+
+@dataclass(frozen=True)
+class Score(FoldScores):
+    """Test scores of one ``(dim, k)`` pair; no PCA if ``dim`` is ``None``."""
+
+    dim: int | None
+    k: int
 
     def summary(self) -> ScoreSummary:
         """Return the pair with its mean, std and standard error."""

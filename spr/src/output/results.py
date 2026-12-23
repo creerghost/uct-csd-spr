@@ -11,6 +11,7 @@ import numpy as np
 from ..confusion import Confusion
 from ..data import WineData
 from ..grid import GridSearch
+from ..nested import NestedValidation
 from ..pca import PrincipalComponents
 from ..validation import METRIC_LABELS
 from .base import Writer
@@ -64,11 +65,23 @@ class ResultWriter(Writer):
             print(f"  {label:<6}" + "".join(f"{100 * v:>6.1f}" for v in row))
         print()
         for label, score in [("best", grid.best), ("1-SE", grid.simplest),
-                             ("no PCA", grid.baseline)]:
+                             ("no PCA", grid.baseline),
+                             ("raw", grid.unscaled)]:
             dim = "-" if score.dim is None else score.dim
             print(f"  {label:<7}D = {dim:<3}k = {score.k:<4}"
                   f"{100 * score.mean:6.2f} ± {100 * score.se:.2f} %")
         self._save("grid.json", info)
+
+    def nested(self, nested: NestedValidation) -> None:
+        """Print the nested score and how often each D won; save JSON."""
+        score, cv = nested.score, nested.grid.cv
+        self._title("Nested cross-validation of the choice of (D, k)")
+        print(f"  {METRIC_LABELS[cv.metric]} {100 * score.mean:.2f} ± "
+              f"{100 * score.se:.2f} %")
+        print(f"  chosen D in {score.splits.size} outer folds: "
+              + ", ".join(f"{d} ({n}x)"
+                          for d, n in nested.chosen_dims.items()))
+        self._save("nested.json", nested.summary())
 
     def confusion(self, confusion: Confusion) -> None:
         """Print the confusion matrix and per-class rates; save JSON."""

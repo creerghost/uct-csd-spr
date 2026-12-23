@@ -1,9 +1,18 @@
 \documentclass[11pt,a4paper]{article}
 
+\usepackage[T1]{fontenc}
 \usepackage[margin=25mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{array}
 \usepackage{graphicx}
+\usepackage{lmodern}
+
+% Czech without babel: fixed names, no (English) hyphenation.
+\renewcommand{\figurename}{Obrázek}
+\renewcommand{\tablename}{Tabulka}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=3em
 
 \graphicspath{{../figures/}}
 \setlength{\belowcaptionskip}{4pt}
@@ -16,91 +25,91 @@
 \input{../build/tex/data}
 \input{../build/tex/pca}
 \input{../build/tex/grid}
+\input{../build/tex/nested}
 \input{../build/tex/confusion}
 
-\title{PCA Dimension and $k$-NN Neighbourhood\\
-  Chosen by Cross-Validation on the Wine Data}
-\author{Statistical Pattern Recognition, UCT Prague}
-\date{\today}
+\title{Volba dimenze PCA a~počtu sousedů $k$-NN\\
+  křížovou validací na datech Wine}
+\author{Vladimir Nikolaev\\[2pt]
+  \normalsize Statistické rozpoznávání obrazů, VŠCHT Praha}
+\date{22.~prosince 2026}
 
 \begin{document}
 \maketitle
 
-\section{Assignment}
+\section{Zadání}
 
 \begin{quote}
   \emph{Na reálná data aplikujte PCA pro různé dimenze $D=2,\dots,7$
-  a následně k-NN pro různá $k$ s cílem zjistit, která kombinace $D,k$ vede
-  k nejlepším výsledkům při křížové validaci.}
+  a~následně k-NN pro různá $k$ s~cílem zjistit, která kombinace $D,k$ vede
+  k~nejlepším výsledkům při křížové validaci.}
 \end{quote}
 
-Apply PCA with dimensions $D=2,\dots,7$ to real data, then $k$-NN with
-various $k$, and find which combination $(D,k)$ gives the best
-cross-validation result. Every number in this report is computed by the
-accompanying Python program (Appendix~\ref{sec:reproduce}).
+Výsledky v~textu, tabulkách i~obrázcích generuje přiložený program
+v~Pythonu (příloha~\ref{sec:reproduce}).
 
 \section{Data}
 
-The UCI Wine data set contains \Samples{} wines from \Classes{} cultivars
-grown in the same region of Italy. Each wine (a \emph{pattern}) is described
-by \Features{} results of a chemical analysis (its \emph{feature
-description}); the cultivar is its \emph{class}. Table~\ref{tab:classes}
-shows that the classes are slightly unbalanced, so the cross-validation
-below is stratified.
+Datová sada UCI Wine obsahuje \Samples{} vín ze \Classes{} odrůd pěstovaných
+ve stejné oblasti Itálie. Každé víno (\emph{obraz}) popisuje \Features{}
+výsledků chemické analýzy (\emph{příznaků}); odrůda je jeho \emph{třída}.
+Názvy příznaků a~tříd jsou ponechány tak, jak je uvádí knihovna scikit-learn.
+Tabulka~\ref{tab:classes} ukazuje, že třídy jsou mírně nevyvážené, proto je
+dále použitá křížová validace stratifikovaná.
 
 \begin{table}[!htbp]
   \centering
-  \caption{Number of wines in each class.}
+  \caption{Počet vín v~jednotlivých třídách.}
   \label{tab:classes}
   \begin{tabular}{lr}
     \hline
-    class & wines \\
+    třída & počet vín \\
     \hline
     \ClassRows
     \hline
   \end{tabular}
 \end{table}
 
-The features are measured in very different units
-(Figure~\ref{fig:scales}): the standard deviation of \MaxStdFeature{} is
-\MaxStd, that of \MinStdFeature{} only \MinStd, a ratio of about
-\StdRatio. PCA looks for directions of largest variance and $k$-NN measures
-Euclidean distances, so without rescaling both would be dominated by the
-features with the largest units. Every feature is therefore standardised,
-$z_j=(x_j-\bar x_j)/s_j$, to zero mean and unit variance.
+Příznaky mají velmi rozdílná měřítka (obrázek~\ref{fig:scales}): směrodatná
+odchylka příznaku \MaxStdFeature{} je \MaxStd, zatímco příznaku
+\MinStdFeature{} jen \MinStd, tedy zhruba \StdRatio{}krát menší. PCA hledá
+směry největšího rozptylu a~$k$-NN měří euklidovské vzdálenosti, takže by bez
+úpravy měřítka v~obou metodách převládly příznaky s~největším rozptylem. Každý
+příznak je proto standardizován, $z_j=(x_j-\bar x_j)/s_j$, na nulový průměr
+a~jednotkový rozptyl.
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.85\linewidth]{scales}
-  \caption{Standard deviation of each feature in its original units (log
-    axis).}
+  \caption{Směrodatná odchylka příznaků v~původních jednotkách (logaritmická
+    osa).}
   \label{fig:scales}
 \end{figure}
 
-\section{Principal component analysis}
+\section{Analýza hlavních komponent}
 
-For standardised data the covariance matrix is the correlation matrix
-$\mathbf R$. Its eigenvectors are the principal directions and its
-eigenvalues $\lambda_1\ge\lambda_2\ge\dots$ the variances of the data along
-them. Projecting onto the first $D$ eigenvectors keeps the share
+Kovarianční matice standardizovaných dat je korelační matice $\mathbf R$. Její
+vlastní vektory jsou hlavní směry a~vlastní čísla
+$\lambda_1\ge\lambda_2\ge\dots$ jsou rozptyly dat v~těchto směrech. Projekce na
+prvních $D$ vlastních vektorů zachová podíl
 \[
   \frac{\sum_{i=1}^{D}\lambda_i}{\sum_{i=1}^{\Features}\lambda_i},
   \qquad \sum_{i=1}^{\Features}\lambda_i=\operatorname{tr}\mathbf R=\Features,
 \]
-of the total variance (Table~\ref{tab:pca}, Figure~\ref{fig:scree}). Two
-components keep \CumTwo\,\%, $D=\MaxDim$ components keep \CumMax\,\%.
-\KaiserCount{} eigenvalues exceed 1, so the Kaiser rule would keep
-$D=\KaiserCount$; whether more dimensions help \emph{recognition} is what
-the cross-validation measures. The first component is dominated by
-\PcOneTop, the second by \PcTwoTop.
+celkového rozptylu (tabulka~\ref{tab:pca}, obrázek~\ref{fig:scree}). Dvě
+komponenty zachovají \CumTwo\,\%, prvních $D=\MaxDim$ komponent \CumMax\,\%
+rozptylu. Podle Kaiserova pravidla, které ponechává komponenty s~vlastním
+číslem větším než 1, by stačilo $D=\KaiserCount$; zda další dimenze pomohou
+\emph{rozpoznávání}, ukáže až křížová validace. V~první komponentě mají
+největší váhu příznaky \PcOneTop, ve druhé \PcTwoTop.
 
 \begin{table}[!htbp]
   \centering
-  \caption{Eigenvalues of $\mathbf R$ and the explained variance.}
+  \caption{Vlastní čísla matice $\mathbf R$ a~vysvětlený rozptyl.}
   \label{tab:pca}
   \begin{tabular}{rrrr}
     \hline
-    $D$ & $\lambda_D$ & variance [\%] & cumulative [\%] \\
+    $D$ & $\lambda_D$ & rozptyl [\%] & kumulativně [\%] \\
     \hline
     \PcaRows
     \hline
@@ -110,197 +119,242 @@ the cross-validation measures. The first component is dominated by
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{scree}
-  \caption{Eigenvalues with the Kaiser line $\lambda=1$ (left) and the
-    cumulative share of variance, with the largest studied $D$ marked
-    (right).}
+  \caption{Vlastní čísla s~Kaiserovou mezí $\lambda=1$ (vlevo) a~kumulativní
+    podíl rozptylu s~vyznačeným největším zkoumaným $D$ (vpravo).}
   \label{fig:scree}
 \end{figure}
 
-Figure~\ref{fig:scatter} shows the wines in the plane of the first two
-components. The three classes already form three groups; class~1 lies
-below the other two and touches both of them.
+Obrázek~\ref{fig:scatter} ukazuje vína v~rovině prvních dvou komponent. Už zde
+tvoří třídy tři skupiny; class\_1 leží pod ostatními dvěma a~s~oběma sousedí.
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.6\linewidth]{scatter}
-  \caption{Wines projected onto the first two principal components.}
+  \caption{Projekce vín na první dvě hlavní komponenty.}
   \label{fig:scatter}
 \end{figure}
 
-The PCA in this section is fitted on all wines and only describes the data.
-For cross-validation it is refitted inside every training fold.
+PCA v~této kapitole je určena ze všech vín a~slouží jen k~popisu dat. Při
+křížové validaci se počítá znovu z~každé trénovací množiny.
 
-\section{Cross-validation method}
+\section{Metoda křížové validace}
 
-\paragraph{Classifier.} Each candidate is the pipeline
-\emph{standardisation $\to$ PCA($D$) $\to$ $k$-NN($k$)}: a new wine is
-standardised and projected with the parameters learnt on the training
-wines, and it is assigned the majority class of its $k$ nearest training
-wines in the Euclidean distance. Odd $k$ avoid most ties of the vote. The
-grid is $D=2,\dots,\MaxDim$ and $k=1,3,\dots,\MaxK$; the baseline is
-$k$-NN on all \Features{} standardised features without PCA. Together
-these are \Candidates{} candidate classifiers.
+\paragraph{Klasifikátor.} Každý kandidát je posloupnost
+\emph{standardizace $\to$ PCA($D$) $\to$ $k$-NN($k$)}: nové víno se
+standardizuje a~promítne pomocí parametrů určených z~trénovacích vín a~přiřadí
+se do třídy, která převažuje mezi jeho $k$ nejbližšími trénovacími víny
+v~euklidovské vzdálenosti. Lichá $k$ omezují nerozhodná hlasování. Zkoumá se
+$D=2,\dots,\MaxDim$ a~$k=1,3,\dots,\MaxK$; pro srovnání slouží $k$-NN na všech
+\Features{} standardizovaných příznacích bez PCA. Celkem se tak porovnává
+\Candidates{} kandidátů. Význam standardizace ověřuje ještě $k$-NN na
+původních, nestandardizovaných příznacích.
 
-\paragraph{Repeated stratified $K$-fold.} The wines are split into $K=\Folds$
-folds that keep the class proportions. Each fold in turn is the test set,
-and the scaler, PCA and $k$-NN are fitted on the remaining $K-1$ folds
-only, so the test wines never influence the transformation. The split is
-repeated \Repeats{} times with different shuffles (seed \Seed), giving
-\Splits{} test scores per candidate. All candidates use the same splits, so
-their differences are not caused by different splits. The score is the
-\Metric{} on the test fold.
+\paragraph{Opakovaná stratifikovaná validace.} Vína se rozdělí do $K=\Folds$
+částí (foldů), které zachovávají poměry tříd. Každá část je jednou testovací
+a~standardizace, PCA i~$k$-NN se určí jen ze zbývajících $K-1$ částí, takže
+testovací vína transformaci neovlivní. Rozdělení se opakuje \Repeats{}krát
+s~různým náhodným zamícháním (počáteční hodnota generátoru \Seed), což dává
+\Splits{} testovacích skóre na kandidáta. Všichni kandidáti používají stejná
+rozdělení, takže rozdíly mezi nimi nezpůsobuje odlišné rozdělení dat. Použité
+skóre je \Metric{} na testovací části; správnost (\emph{accuracy}) je podíl
+správně zařazených vín.
 
-\paragraph{Standard error.} With the test scores $a_{rf}$ of repeat $r$ and
-fold $f$, the estimate is their mean $\bar a$, and its standard error is
+\paragraph{Směrodatná chyba.} Je-li $a_{rf}$ testovací skóre v~opakování $r$
+a~části $f$, odhadem je průměr $\bar a$ a~jeho směrodatná chyba je
 \[
   \mathrm{SE}=\frac{s}{\sqrt K},\qquad
   s^2=\frac{1}{RK-1}\sum_{r=1}^{R}\sum_{f=1}^{K}(a_{rf}-\bar a)^2 .
 \]
-The divisor is $\sqrt K$, not $\sqrt{RK}$: the repeats reuse the same wines,
-so they are not independent, and adding repeats must not make the SE shrink
-towards zero.
+Dělí se $\sqrt K$, nikoli $\sqrt{RK}$: opakování používají stejná vína, nejsou
+tedy nezávislá a~jejich přidáváním se SE nesmí blížit nule.
 
-\paragraph{Choice of $(D,k)$.} The \emph{best} pair has the highest mean
-score (ties go to the smaller $D$, then the larger $k$). The
-\emph{one-standard-error rule} prefers a simpler model that is not clearly
-worse: among the pairs whose mean is at least the best mean minus its SE,
-it takes the smallest $D$ and then the largest $k$ (a larger neighbourhood
-gives a smoother decision boundary).
+\paragraph{Volba $(D,k)$.} \emph{Nejlepší} dvojice má nejvyšší průměrné skóre
+(při shodě rozhoduje menší $D$, poté větší $k$). \emph{Pravidlo jedné
+směrodatné chyby} (1-SE) dává přednost jednoduššímu modelu, který není zřetelně
+horší: z~dvojic, jejichž průměr je alespoň nejlepší průměr minus jeho SE, vybere
+nejmenší $D$ a~poté největší $k$ (větší okolí dává hladší rozhodovací hranici).
 
-\section{Results}
+\paragraph{Vnořená křížová validace.} Skóre nejlepší dvojice je mírně
+optimistické, protože stejné rozdělení dat slouží k~výběru $(D,k)$
+i~k~hodnocení vybraného klasifikátoru. Porovnání kandidátů to nevadí, ale
+skóre na nových vínech je třeba odhadnout jinak: v~každém rozdělení (celkem
+\Splits) se nejlepší dvojice vybere znovu, a~to křížovou validací ($K=\Folds$,
+jedno opakování) pouze uvnitř trénovací množiny, a~teprve potom se vyhodnotí na
+testovací části, která se výběru neúčastnila.
 
-Table~\ref{tab:grid} and Figure~\ref{fig:heatmap} give the mean \Metric{}
-of every candidate, Figure~\ref{fig:scorek} shows it against $k$, and
-Table~\ref{tab:choice} lists the chosen pairs.
+\section{Výsledky}
+
+Průměrné skóre všech kandidátů uvádí tabulka~\ref{tab:grid}
+a~obrázek~\ref{fig:heatmap}, závislost na $k$ ukazuje
+obrázek~\ref{fig:scorek} a~vybrané dvojice shrnuje tabulka~\ref{tab:choice}.
 
 \begin{table}[!htbp]
   \centering
-  \caption{Mean \Metric{} [\%] over all test folds; the best pair in bold.}
+  \caption{Průměrné skóre (\Metric) v~\% přes všechny testovací části;
+    nejlepší dvojice tučně.}
   \label{tab:grid}
   \small
   \setlength{\tabcolsep}{3.5pt}
+  \resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
   \begin{tabular}{l*{\KCount}{r}}
     \hline
     \GridHeader \\
     \hline
     \GridRows
     \hline
-  \end{tabular}
+  \end{tabular}}
 \end{table}
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{heatmap}
-  \caption{Mean \Metric{} per $(D,k)$; the best pair is outlined solid, the
-    one-standard-error pair dashed when it differs from the best.}
+  \caption{Průměrné skóre (\Metric) pro každou dvojici $(D,k)$; nejlepší
+    dvojice je orámována plně, dvojice podle pravidla 1-SE čárkovaně, pokud se
+    od nejlepší liší.}
   \label{fig:heatmap}
 \end{figure}
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{score_k}
-  \caption{Mean \Metric{} against $k$, one line per $D$, $k$-NN without PCA
-    dashed; the dotted line is the best mean minus its SE.}
+  \caption{Průměrné skóre (\Metric) v~závislosti na $k$ pro jednotlivá $D$,
+    čárkovaně $k$-NN bez PCA; tečkovaná čára je nejlepší průměr minus jeho SE.}
   \label{fig:scorek}
 \end{figure}
 
 \begin{table}[!htbp]
   \centering
-  \caption{Chosen pairs: mean \Metric{} $\pm$ SE.}
+  \caption{Vybrané dvojice: průměrné skóre (\Metric) $\pm$ SE.}
   \label{tab:choice}
   \begin{tabular}{lrrr}
     \hline
-    choice & $D$ & $k$ & \Metric{} [\%] \\
+    volba & $D$ & $k$ & skóre [\%] \\
     \hline
-    best & \BestDim & \BestK & $\BestMean\pm\BestSe$ \\
-    one standard error & \SimplestDim & \SimplestK
+    nejlepší & \BestDim & \BestK & $\BestMean\pm\BestSe$ \\
+    pravidlo 1-SE & \SimplestDim & \SimplestK
       & $\SimplestMean\pm\SimplestSe$ \\
-    no PCA & $\BaselineDim$ & \BaselineK & $\BaselineMean\pm\BaselineSe$ \\
+    bez PCA & $\BaselineDim$ & \BaselineK & $\BaselineMean\pm\BaselineSe$ \\
+    bez PCA a~standardizace & $\UnscaledDim$ & \UnscaledK
+      & $\UnscaledMean\pm\UnscaledSe$ \\
     \hline
   \end{tabular}
 \end{table}
 
-The best pair is $D=\BestDim$, $k=\BestK$ with $\BestMean\pm\BestSe\,\%$.
-The one-standard-error threshold is $\Floor\,\%$, and the smallest
-dimension with a pair above it is $D=\SimplestDim$; its largest such
-neighbourhood is $k=\SimplestK$ ($\SimplestMean\,\%$).
+Nejlepší dvojice je $D=\BestDim$, $k=\BestK$ se skóre
+$(\BestMean\pm\BestSe)\,\%$. Mez pravidla 1-SE je $\Floor\,\%$ a~nejmenší
+dimenze, která ji dosahuje, je $D=\SimplestDim$; největší vyhovující okolí je
+u~ní $k=\SimplestK$ ($\SimplestMean\,\%$).
 
-For the default options, $k=1$ is the worst or nearly the worst choice for
-every $D$: a single neighbour follows the noise of individual wines, and
-the score rises with $k$ until about $k=15$. The scores of $D=2$ to $5$
-stay below the threshold for every $k$, while $D=6$ and $7$ exceed it for
-larger neighbourhoods, so the last components still carry information
-useful for recognition even though each explains only a few per cent of
-the variance. The best $k$-NN without PCA, $\BaselineMean\,\%$ at
-$k=\BaselineK$, is within one SE of the best pair: on these data PCA does
-not improve recognition much, but it makes the classifier cheaper and the
-data plottable.
+Při výchozím nastavení je $k=1$ pro každé $D$ nejhorší nebo druhá nejhorší
+volba, protože jediný soused přenáší do rozhodnutí šum jednotlivých vín.
+Nejvíce se skóre zlepší do $k=5$, další průběh závisí na $D$: pro $D=6$ a~$7$
+roste přibližně do $k=19$, pro $D=3$ je nejvyšší už při $k=7$ a~pro $D=5$ po
+$k=7$ přechodně klesá. Pro $D=2$ až $5$ zůstává skóre pod mezí 1-SE při každém
+$k$, kdežto $D=6$ a~$7$ ji při větších okolích překračují. Poslední komponenty
+tedy stále nesou informaci užitečnou pro rozpoznávání, ačkoli každá vysvětluje
+jen několik procent rozptylu. Nejlepší $k$-NN bez PCA ($\BaselineMean\,\%$ při
+$k=\BaselineK$) je od nejlepší dvojice vzdáleno méně než jednu SE: na těchto
+datech PCA rozpoznávání příliš nezlepší, ale zmenší počet vstupů klasifikátoru
+a~umožní data zobrazit.
 
-\section{Best classifier}
+Bez standardizace dosáhne $k$-NN nejvýše $\UnscaledMean\,\%$ (při
+$k=\UnscaledK$). Při výchozím nastavení je to o~více než 20 procentních bodů
+méně než se standardizací, protože o~vzdálenostech pak rozhoduje téměř jen
+příznak \MaxStdFeature.
 
-Figure~\ref{fig:confusion} shows the confusion matrix of the best pair
-($D=\ConfusionDim$, $k=\ConfusionK$), summed over all \Repeats{} repeats:
-each wine is tested once per repeat, \ConfusionTotal{} predictions in all,
-of which \ConfusionErrors{} are wrong. The \emph{sensitivity} of a class is
-the share of its wines recognised as that class, the \emph{specificity} the
-share of the other wines not assigned to it (Table~\ref{tab:rates}).
+Nejlepší $D=7$ leží na okraji zadaného rozsahu. Výpočet s~volbou
+\texttt{-{}-max-dim 13} však ukazuje, že při jinak stejném nastavení žádná
+z~dimenzí $D=8,\dots,13$ nedává vyšší skóre.
+
+\paragraph{Odhad pro nová vína.} Vnořená křížová validace dává skóre
+$(\NestedMean\pm\NestedSe)\,\%$ oproti $\BestMean\,\%$ nejlepší dvojice; rozdíl
+odpovídá optimismu způsobenému výběrem. Tabulka~\ref{tab:nested} ukazuje, jak
+často byla která dimenze vybrána. Při výchozím nastavení se o~většinu výběrů
+dělí $D=6$ a~$D=7$, přesná volba mezi nimi tedy závisí na tom, která vína jsou
+v~trénovací množině.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Dimenze vybrané při vnořené křížové validaci (celkem \Splits{}
+    výběrů).}
+  \label{tab:nested}
+  \begin{tabular}{l*{\NestedCount}{r}}
+    \hline
+    $D$ & \NestedDims \\
+    \hline
+    počet výběrů & \NestedWins \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\section{Nejlepší klasifikátor}
+
+Obrázek~\ref{fig:confusion} ukazuje matici záměn nejlepší dvojice
+($D=\ConfusionDim$, $k=\ConfusionK$) sečtenou přes všechna opakování. Každé
+víno se v~každém opakování testuje jednou, z~celkového počtu
+\ConfusionTotal{} predikcí je chybných \ConfusionErrors. \emph{Senzitivita}
+třídy je podíl jejích vín, která byla správně rozpoznána, \emph{specificita}
+podíl ostatních vín, která do ní nebyla zařazena (tabulka~\ref{tab:rates}).
+Také tyto hodnoty jsou mírně optimistické, protože pocházejí ze stejných
+rozdělení, podle nichž byla dvojice vybrána.
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.55\linewidth]{confusion}
-  \caption{Confusion matrix of the best pair as counts and shares of the
-    true class.}
+  \caption{Matice záměn nejlepší dvojice: počty a~podíly skutečné třídy.}
   \label{fig:confusion}
 \end{figure}
 
 \begin{table}[!htbp]
   \centering
-  \caption{Per-class rates of the best pair.}
+  \caption{Senzitivita a~specificita tříd pro nejlepší dvojici.}
   \label{tab:rates}
   \begin{tabular}{lrr}
     \hline
-    class & sensitivity [\%] & specificity [\%] \\
+    třída & senzitivita [\%] & specificita [\%] \\
     \hline
     \ConfusionRows
     \hline
   \end{tabular}
 \end{table}
 
-For the default options every error is a class~1 wine taken for class~0 or
-class~2, as the scatter plot suggests: class~1 is the only cultivar that
-borders both others.
+Při výchozím nastavení je každá chyba víno třídy class\_1 zařazené do class\_0
+nebo class\_2. To odpovídá obrázku~\ref{fig:scatter}: class\_1 je jediná
+odrůda, která sousedí s~oběma ostatními.
 
-\section{Conclusion}
+\section{Závěr}
 
-Standardisation is necessary on the Wine data because its features differ
-in scale by three orders of magnitude. PCA followed by $k$-NN, with both
-transformations refitted inside each fold of a repeated stratified
-cross-validation, gives the best mean \Metric{} of $\BestMean\pm\BestSe\,\%$
-for $D=\BestDim$ and $k=\BestK$, and the one-standard-error rule selects
-$D=\SimplestDim$, $k=\SimplestK$. For the default options the latter is
-the simpler model, very small neighbourhoods are clearly worse, and
-although the Kaiser rule would keep only $D=\KaiserCount$,
-recognition needs more components to come within one SE of the best pair,
-and $k$-NN on all standardised features performs about as well as the
-best PCA pair.
+Nejlepšího průměrného skóre (\Metric) $(\BestMean\pm\BestSe)\,\%$ dosáhla při
+opakované stratifikované křížové validaci kombinace $D=\BestDim$
+a~$k=\BestK$; pravidlo jedné směrodatné chyby vybírá $D=\SimplestDim$,
+$k=\SimplestK$. Pro nová vína je podle vnořené křížové validace realističtější
+očekávat skóre $({\NestedMean\pm\NestedSe})\,\%$. Standardizace i~PCA se přitom určovaly
+v~každém kroku validace jen z~trénovacích dat. Standardizace je zásadní: bez ní
+$k$-NN dosáhne nejvýše $\UnscaledMean\,\%$.
+
+Při výchozím nastavení jsou velmi malá okolí zřetelně horší. Kaiserovo pravidlo
+by ponechalo jen $D=\KaiserCount$, rozpoznávání však potřebuje více komponent,
+aby se k~nejlepší dvojici přiblížilo na jednu SE. Klasifikátor $k$-NN na všech
+standardizovaných příznacích je přibližně stejně dobrý jako nejlepší dvojice
+s~PCA.
 
 \appendix
-\section{Reproducing the results}
+\section{Reprodukce výsledků}
 \label{sec:reproduce}
 
-The program is written in Python and managed with uv:
+Program je napsán v~Pythonu a~spravován nástrojem uv:
 \begin{verbatim}
-make install                     # create .venv from uv.lock
-make run                         # tables, build/*.json, figures/
+make install       # vytvoří .venv podle uv.lock
+make run           # tabulky, build/*.json, figures/
 make run ARGS="--max-dim 13 --metric balanced_accuracy"
-make report                      # make run, then report/report.pdf
+make report        # make run a poté report/report.pdf
 \end{verbatim}
-\texttt{src/data.py} loads the data, \texttt{src/pca.py} describes it by
-PCA, \texttt{src/grid.py} cross-validates every $(D,k)$,
-\texttt{src/confusion.py} evaluates the best pair, and
-\texttt{src/output/} writes the console tables, JSON files, figures and the
-\LaTeX{} macros used in this report. The discussion refers to the default
-options; the tables and figures follow any options given to
-\texttt{make run}.
+Soubor \texttt{src/data.py} načítá data, \texttt{src/pca.py} je popisuje pomocí
+PCA, \texttt{src/grid.py} provádí křížovou validaci všech dvojic $(D,k)$,
+\texttt{src/nested.py} vnořenou křížovou validaci,
+\texttt{src/confusion.py} vyhodnocuje nejlepší dvojici a~\texttt{src/output/}
+zapisuje tabulky, soubory JSON, obrázky a~makra \LaTeX u použitá v~této zprávě.
+Slovní komentář se vztahuje k~výchozímu nastavení; tabulky a~obrázky odpovídají
+volbám předaným příkazu \texttt{make report}.
 
 \end{document}
